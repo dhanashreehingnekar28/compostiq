@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /api/
+
+# Public pages: landing, sign-in/register, and public compost passports (/passport/:token).

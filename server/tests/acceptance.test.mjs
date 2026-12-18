@@ -1,0 +1,777 @@
+/**
+ * CompostIQ acceptance tests.
+ * Uses a dedicated test database (MONGODB_URI) so the development demo database is never touched.
+ * Run with: npm test
+ */
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+process.env.NODE_ENV = 'test';
+process.env.MONGODB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/compostiq_test';
+process.env.JWT_ACCESS_SECRET = process.env.TEST_JWT_SECRET || 'test-only-access-secret-do-not-use-in-production';
+process.env.DEMO_MODE = 'true';
+process.env.ENABLE_SIMULATOR = 'false';
+process.env.AUTO_SEED = 'true';
+process.env.AUTH_RATE_LIMIT_MAX = '2000';
+process.env.SEED_DEMO_PASSWORD = 'Demo@1234';
+
+const mongoose = (await import('mongoose')).default;
+const { connectDb } = await import('../src/db.js');
+const { createApp } = await import('../src/app.js');
+const { seedDatabase } = await import('../src/seed.js');
+const { Device, Batch, Listing, Order, User, Household, Deposit, SensorReading, Alert } = await import('../src/models.js');
+const { processReading } = await import('../src/services/operations.js');
+const { getSettings } = await import('../src/services/core.js');
+
+let server;
+let baseUrl;
+
+async function api(method, path, { token, body, headers = {}, raw = false } = {}) {
+  const res = await fetch(baseUrl + path, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  const text = await res.text();
+  let json = null;
+  if (!raw) {
+    try { json = JSON.parse(text); } catch { json = { raw: text }; }
+  }
+  return { status: res.status, json, text, setCookies };
+}
+
+async function login(role) {
+  const res = await api('POST', '/api/auth/demo-login', { body: { role } });
+  assert.equal(res.status, 200, `demo login for ${role} should succeed: ${res.text}`);
+  return res.json;
+}
+
+async function registerUser(payload) {
+  const res = await api('POST', '/api/auth/register', { body: payload });
+  return res;
+}
+
+let seq = 0;
+const uniquePhone = () => `98${String(Date.now()).slice(-6)}${String(seq++).padStart(2, '0')}`;
+
+before(async () => {
+  await connectDb(process.env.MONGODB_URI);
+  await seedDatabase({ force: true, verbose: false });
+  const app = createApp();
+  server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  baseUrl = `http://127.0.0.1:${port}`;
+});
+
+after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  await mongoose.disconnect();
+});
+
+test('demo login issues an access token and an httpOnly refresh cookie', async () => {
+  const res = await api('POST', '/api/auth/demo-login', { body: { role: 'resident' } });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.user.role, 'resident');
+  assert.equal(res.json.user.householdCode, 'HH-001');
+  assert.ok(res.json.accessToken);
+  const refresh = res.setCookies.find((c) => c.startsWith('ciq_refresh='));
+  assert.ok(refresh, 'refresh cookie set');
+  assert.match(refresh, /HttpOnly/i);
+  assert.ok(res.setCookies.find((c) => c.startsWith('ciq_csrf=')));
+  // Wrong password is rejected
+  const bad = await api('POST', '/api/auth/login', { body: { identifier: '9876500001', password: 'WrongPass1' } });
+  assert.equal(bad.status, 401);
+});
+
+test('refresh and logout require the CSRF token tied to the session', async () => {
+  const res = await api('POST', '/api/auth/demo-login', { body: { role: 'buyer' } });
+  const cookieHeader = res.setCookies.map((c) => c.split(';')[0]).join('; ');
+  const csrf = res.json.csrfToken;
+  // No CSRF header -> rejected
+  const noHeader = await api('POST', '/api/auth/refresh', { headers: { cookie: cookieHeader } });
+  assert.equal(noHeader.status, 403);
+  // Wrong CSRF header -> rejected
+  const wrong = await api('POST', '/api/auth/refresh', { headers: { cookie: cookieHeader, 'x-csrf-token': 'not-the-token' } });
+  assert.equal(wrong.status, 403);
+  // Correct double-submit -> rotated tokens
+  const ok = await api('POST', '/api/auth/refresh', { headers: { cookie: cookieHeader, 'x-csrf-token': csrf } });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.json.accessToken);
+  assert.notEqual(ok.json.csrfToken, csrf);
+  const newCookies = ok.setCookies.map((c) => c.split(';')[0]).join('; ');
+  // Logout with the rotated pair
+  const out = await api('POST', '/api/auth/logout', { headers: { cookie: newCookies, 'x-csrf-token': ok.json.csrfToken } });
+  assert.equal(out.status, 200);
+  // Using the old cookie pair after logout fails
+  const afterLogout = await api('POST', '/api/auth/refresh', { headers: { cookie: cookieHeader, 'x-csrf-token': csrf } });
+  assert.equal(afterLogout.status, 403);
+});
+
+test('role access is enforced on the server and society isolation is enforced', async () => {
+  const { resident, operator, society_admin, buyer, platform_admin } = {
+    resident: await login('resident'),
+    operator: await login('operator'),
+    society_admin: await login('society_admin'),
+    buyer: await login('buyer'),
+    platform_admin: await login('platform_admin'),
+  };
+  const forbidden = [
+    ['resident', resident.accessToken, '/api/operator/devices'],
+    ['resident', resident.accessToken, '/api/society/overview'],
+    ['resident', resident.accessToken, '/api/platform/overview'],
+    ['operator', operator.accessToken, '/api/platform/overview'],
+    ['operator', operator.accessToken, '/api/society/residents'],
+    ['society_admin', society_admin.accessToken, '/api/platform/overview'],
+    ['society_admin', society_admin.accessToken, '/api/operator/devices/GM-BIN-01/controls'],
+    ['buyer', buyer.accessToken, '/api/society/overview'],
+    ['buyer', buyer.accessToken, '/api/resident/home'],
+    ['platform_admin', platform_admin.accessToken, '/api/operator/devices/GM-BIN-01/stir'],
+    ['platform_admin', platform_admin.accessToken, '/api/society/inventory'],
+    ['anonymous', undefined, '/api/operator/devices'],
+  ];
+  for (const [, token, path] of forbidden) {
+    const method = path.endsWith('/stir') ? 'POST' : 'GET';
+    const res = await api(method, path, { token: token ? token : undefined, body: method === 'POST' ? {} : undefined });
+    assert.ok([401, 403].includes(res.status), `${path} should reject with 401/403, got ${res.status}`);
+  }
+  // A resident cannot read another resident's data: deposits list only shows their own household
+  const dep = await api('GET', '/api/resident/deposits', { token: resident.accessToken });
+  assert.equal(dep.status, 200);
+  assert.equal(dep.json.householdId, 'HH-001');
+
+  // Second society (Lakeview) admin cannot see Green Meadows resources
+  const lvAdminUser = await User.findOne({ phone: '9876500021' }).lean();
+  assert.ok(lvAdminUser, 'Lakeview admin seeded');
+  // Login via phone using the demo password (no email)
+  const lvLogin = await api('POST', '/api/auth/login', { body: { identifier: '9876500021', password: 'Demo@1234' } });
+  assert.equal(lvLogin.status, 200);
+  const lvToken = lvLogin.json.accessToken;
+  const lvInv = await api('GET', '/api/society/inventory', { token: lvToken });
+  assert.equal(lvInv.status, 200);
+  assert.equal(lvInv.json.batches.length, 0, 'Lakeview inventory must not include Green Meadows batches');
+  const lvOrders = await api('GET', '/api/orders', { token: lvToken });
+  assert.equal(lvOrders.json.orders.length, 0, 'Lakeview orders must not include Green Meadows orders');
+  const lvDevice = await api('GET', '/api/society/units/GM-BIN-01', { token: lvToken });
+  assert.equal(lvDevice.status, 404, 'Lakeview admin cannot read a Green Meadows unit');
+  const lvReuse = await api('POST', '/api/society/reuse', { token: lvToken, body: { batchId: 'B-2026-012', quantityKg: 1, purpose: 'other' } });
+  assert.equal(lvReuse.status, 404, 'Lakeview admin cannot touch a Green Meadows batch');
+});
+
+test('public registration cannot self-assign a privileged role', async () => {
+  for (const requested of ['platform_admin', 'operator', 'society_admin']) {
+    const res = await registerUser({ role: requested, name: `Self ${requested}`, phone: uniquePhone(), password: 'Passw0rd1', societyCode: 'GREENMEADOWS' });
+    assert.equal(res.status, 201, res.text);
+    assert.equal(res.json.user.role, 'resident', `requested role ${requested} must be ignored`);
+    const dbUser = await User.findOne({ phone: res.json.user.phone }).lean();
+    assert.equal(dbUser.role, 'resident');
+  }
+  // Buyer registration requires organisation and address
+  const missing = await registerUser({ role: 'buyer', name: 'Buyer Missing', phone: uniquePhone(), password: 'Passw0rd1' });
+  assert.equal(missing.status, 422);
+  const buyer = await registerUser({
+    role: 'buyer', name: 'Fresh Buyer', phone: uniquePhone(), password: 'Passw0rd1', organisation: 'Fresh Buyer Org',
+    address: { line1: '12 Test Road', city: 'Pune' },
+  });
+  assert.equal(buyer.status, 201, buyer.text);
+  assert.equal(buyer.json.user.role, 'buyer');
+  // Unknown society code is rejected for residents (no silent auto-join)
+  const noSoc = await registerUser({ role: 'resident', name: 'No Society', phone: uniquePhone(), password: 'Passw0rd1', societyCode: 'DOESNOTEXIST' });
+  assert.equal(noSoc.status, 422);
+});
+
+test('deposit flow records measured weight, verifies it and keeps household pseudonymity', async () => {
+  const resident = await login('resident');
+  const operator = await login('operator');
+  const start = await api('POST', '/api/resident/deposits/sessions', { token: resident.accessToken, body: { deviceId: 'GM-BIN-01' } });
+  assert.equal(start.status, 201, start.text);
+  assert.equal(start.json.session.simulated, true);
+  const batchBefore = await Batch.findOne({ batchId: start.json.session.batchId }).lean();
+
+  const dep = await api('POST', `/api/resident/deposits/sessions/${start.json.session.id}/simulate`, { token: resident.accessToken, body: { weightKg: 3.25 } });
+  assert.equal(dep.status, 201, dep.text);
+  assert.equal(dep.json.deposit.weightKg, 3.25);
+  assert.equal(dep.json.deposit.status, 'pending');
+  assert.match(dep.json.deposit.confirmation, /3\.25 kg/);
+  const batchAfter = await Batch.findOne({ batchId: start.json.session.batchId }).lean();
+  assert.equal(Math.round((batchAfter.startingWeightKg - batchBefore.startingWeightKg) * 100) / 100, 3.25);
+  // Session cannot be reused
+  const again = await api('POST', `/api/resident/deposits/sessions/${start.json.session.id}/simulate`, { token: resident.accessToken, body: { weightKg: 1.0 } });
+  assert.equal(again.status, 409);
+
+  // Operator sees the deposit only as a household code, not a name or phone
+  const pending = await api('GET', '/api/operator/deposits', { token: operator.accessToken });
+  const row = pending.json.pending.find((d) => d.id === dep.json.deposit.id);
+  assert.ok(row, 'pending deposit visible to operator');
+  assert.equal(row.householdCode, 'HH-001');
+  assert.equal(row.buyerName, undefined);
+  assert.equal(row.phone, undefined);
+  assert.ok(!JSON.stringify(row).includes('Asha'));
+
+  // Flagging requires a reason and removed/allowed items
+  const noReason = await api('POST', `/api/operator/deposits/${row.id}/flag`, { token: operator.accessToken, body: { reason: '' } });
+  assert.equal(noReason.status, 422);
+  const flag = await api('POST', `/api/operator/deposits/${row.id}/flag`, { token: operator.accessToken, body: { reason: 'Plastic wrapper found', removedItems: ['plastic', 'not-allowed'] } });
+  assert.equal(flag.status, 200, flag.text);
+  assert.equal(flag.json.deposit.status, 'flagged');
+  assert.deepEqual(flag.json.deposit.removedItems, ['plastic']);
+  // Flagged deposit cannot be verified again
+  const verifyAfterFlag = await api('POST', `/api/operator/deposits/${row.id}/verify`, { token: operator.accessToken });
+  assert.equal(verifyAfterFlag.status, 409);
+
+  // Verify a second deposit normally
+  const s2 = await api('POST', '/api/resident/deposits/sessions', { token: resident.accessToken, body: { deviceId: 'GM-BIN-01' } });
+  const d2 = await api('POST', `/api/resident/deposits/sessions/${s2.json.session.id}/simulate`, { token: resident.accessToken, body: { weightKg: 2.0 } });
+  const v2 = await api('POST', `/api/operator/deposits/${d2.json.deposit.id}/verify`, { token: operator.accessToken });
+  assert.equal(v2.status, 200, v2.text);
+  assert.equal(v2.json.deposit.status, 'verified');
+
+  // Resident cannot verify their own deposit
+  const selfVerify = await api('POST', `/api/operator/deposits/${d2.json.deposit.id}/verify`, { token: resident.accessToken });
+  assert.equal(selfVerify.status, 403);
+});
+
+test('moisture interlock blocks spraying when wet, caps the dose, rechecks after and enforces limits + e-stop', async () => {
+  const operator = await login('operator');
+  const settings = await getSettings();
+  const device = await Device.findOne({ deviceId: 'GM-BIN-01' });
+  const batch = await Batch.findOne({ deviceId: 'GM-BIN-01', harvest: null });
+  const token = operator.accessToken;
+  const operatorUser = await User.findOne({ phone: '9876500010' }).lean();
+
+  // Baseline: latest seeded reading is dry (below moistureLow), so spraying is allowed only up to the recommendation.
+  const controls0 = await api('GET', '/api/operator/devices/GM-BIN-01/controls', { token });
+  assert.equal(controls0.status, 200, controls0.text);
+  assert.ok(controls0.json.recommendation, 'recommendation present');
+  assert.equal(controls0.json.recommendation.estimate, true);
+
+  // Exceeding the per-run limit is rejected
+  const tooMuch = await api('POST', '/api/operator/devices/GM-BIN-01/spray', { token, body: { litres: settings.sprayPerRunLimitL + 0.5 } });
+  assert.equal(tooMuch.status, 422);
+
+  // Exceeding the recommendation for the current moisture reading is rejected
+  const rec = controls0.json.recommendation.litres;
+  assert.ok(rec > 0, 'expected a spray recommendation at low moisture');
+  if (rec < settings.sprayPerRunLimitL) {
+    const overRec = await api('POST', '/api/operator/devices/GM-BIN-01/spray', { token, body: { litres: rec + 0.1 } });
+    assert.equal(overRec.status, 422);
+  }
+
+  // Valid spray in simulation mode improves moisture, and the recheck is stored on the correction
+  const spray = await api('POST', '/api/operator/devices/GM-BIN-01/spray', { token, body: { litres: Math.min(rec, 1) } });
+  assert.equal(spray.status, 200, spray.text);
+  assert.equal(spray.json.simulated, true);
+  assert.ok(spray.json.correction.afterMoisture > spray.json.correction.beforeMoisture);
+  assert.equal(spray.json.correction.recheckPending, false);
+  assert.equal(typeof spray.json.correction.improved, 'boolean');
+
+  // Now moisture is in/above the dry band: spraying is blocked to prevent overwatering
+  const latest = await SensorReading.findOne({ deviceId: 'GM-BIN-01' }).sort({ timestamp: -1 }).lean();
+  assert.ok(latest.moisture >= settings.moistureLow, `moisture after spray should be >= low threshold (got ${latest.moisture})`);
+  const blocked = await api('POST', '/api/operator/devices/GM-BIN-01/spray', { token, body: { litres: 0.2 } });
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.json.error, /dry threshold|blocked/i);
+
+  // Force a fresh low-moisture reading, then verify the per-run limit is enforced before anything else
+  await processReading({ device, batch, data: { temperature: 50, moisture: settings.moistureLow - 6, weightKg: batch.startingWeightKg }, source: 'simulated' });
+  const perRun = await api('POST', '/api/operator/devices/GM-BIN-01/spray', { token, body: { litres: settings.sprayPerRunLimitL + 0.1 } });
+  assert.equal(perRun.status, 422);
+
+  // Emergency stop blocks both stir and spray
+  const estop = await api('POST', '/api/operator/devices/GM-BIN-01/emergency-stop', { token });
+  assert.equal(estop.status, 200);
+  const stirBlocked = await api('POST', '/api/operator/devices/GM-BIN-01/stir', { token, body: {} });
+  assert.equal(stirBlocked.status, 409);
+  assert.match(stirBlocked.json.error, /Emergency stop/i);
+  const sprayBlocked = await api('POST', '/api/operator/devices/GM-BIN-01/spray', { token, body: { litres: 0.2 } });
+  assert.equal(sprayBlocked.status, 409);
+  // Platform admin cannot reset or operate actuators
+  const platform = await login('platform_admin');
+  const pReset = await api('POST', '/api/operator/devices/GM-BIN-01/reset', { token: platform.accessToken, body: {} });
+  assert.equal(pReset.status, 403);
+
+  // Operator resets and can stir again (daily limit permitting)
+  const reset = await api('POST', '/api/operator/devices/GM-BIN-01/reset', { token, body: {} });
+  assert.equal(reset.status, 200);
+  const stir = await api('POST', '/api/operator/devices/GM-BIN-01/stir', { token, body: {} });
+  assert.equal(stir.status, 200, stir.text);
+  assert.equal(stir.json.simulated, true);
+  // Every actuator action is audited
+  const audit = await api('GET', '/api/platform/audit?action=device_command&limit=50', { token: platform.accessToken });
+  assert.ok(audit.json.logs.some((l) => l.details?.command === 'emergency_stop'));
+  assert.ok(audit.json.logs.some((l) => l.details?.command === 'spray'));
+  assert.ok(audit.json.logs.some((l) => l.details?.command === 'stir'));
+
+  // Exhaust the daily stir limit on a throwaway simulated device + batch
+  const device2 = await Device.findOne({ deviceId: 'GM-BIN-02' });
+  const batch2 = await Batch.findOne({ deviceId: 'GM-BIN-02', harvest: null });
+  assert.ok(device2 && batch2);
+  // Batch2 is Ready for Harvest -> stir must be blocked at that stage
+  const rfhStir = await api('POST', '/api/operator/devices/GM-BIN-02/stir', { token, body: {} });
+  assert.equal(rfhStir.status, 409);
+  assert.ok(operatorUser);
+});
+
+test('passport is public, read-only and contains no personal data or nutrient/organic claims', async () => {
+  const preview = await api('GET', '/api/public/shop-preview');
+  assert.equal(preview.status, 200);
+  assert.equal(preview.json.demoData, true);
+  const bag = await mongoose.model('PackagedBag').findOne({ batchId: 'B-2026-012' }).lean();
+  assert.ok(bag);
+  for (const token of [bag.qrToken, 'pp-does-not-exist-token-123456']) {
+    const res = await api('GET', `/api/public/passport/${token}`);
+    if (token === bag.qrToken) {
+      assert.equal(res.status, 200, res.text);
+      const p = res.json.passport;
+      assert.equal(p.tokenType, 'bag');
+      assert.equal(p.batchId, 'B-2026-012');
+      assert.equal(p.bagCode, bag.bagCode);
+      assert.equal(p.demoData, true, 'simulated batches are flagged as demo data');
+      assert.ok(p.intendedUse);
+      assert.equal(p.operatorApproval.approved, true);
+      const text = JSON.stringify(p);
+      assert.ok(!text.includes('@'), 'passport must not contain emails');
+      assert.ok(!/HH-\d+/.test(text), 'passport must not contain household IDs');
+      assert.ok(!/\b9\d{9}\b/.test(text), 'passport must not contain phone numbers');
+      for (const name of ['Asha', 'Vikram', 'Neha', 'Suresh', 'Farida', 'Rahul', 'Meera', 'Kisan']) {
+        assert.ok(!text.includes(name), `passport must not contain personal name ${name}`);
+      }
+      for (const banned of [/\bnutrient/i, /\borganic\b/i, /\bedible\b/i, /NPK/i]) {
+        assert.ok(!banned.test(p.intendedUse), `intended use must not make claim matching ${banned}`);
+      }
+      assert.ok(!/NPK|nutrient|organic|edible/i.test(JSON.stringify(p.intendedUseBasis)));
+    } else {
+      assert.equal(res.status, 404);
+    }
+  }
+});
+
+test('concurrent order confirmation never oversells stock; cancel releases and dispatch moves reserved to sold', async () => {
+  const society = await login('society_admin');
+  const listing = await Listing.findOne({ batchId: 'B-2026-012', sellerType: 'society' }).lean();
+  assert.equal(listing.availableKg, 8);
+  const target = Math.floor(listing.availableKg / 2); // 4 orders of 2 kg fit; 6 buyers try
+  const buyers = [];
+  for (let i = 0; i < 6; i += 1) {
+    const reg = await registerUser({
+      role: 'buyer', name: `Race Buyer ${i}`, phone: uniquePhone(), password: 'Passw0rd1', organisation: `Race Org ${i}`,
+      address: { line1: '1 Race Street', city: 'Pune' },
+    });
+    assert.equal(reg.status, 201, reg.text);
+    buyers.push(reg.json.accessToken);
+  }
+  const orderIds = [];
+  for (const token of buyers) {
+    const add = await api('POST', '/api/cart/items', { token, body: { listingId: String(listing._id), quantityKg: 2 } });
+    assert.equal(add.status, 200, add.text);
+    // Client-sent totals and prices are ignored by checkout
+    const checkout = await api('POST', '/api/orders/checkout', {
+      token,
+      body: { deliveryMethod: 'pickup', totalAmount: 1, subtotal: 1, items: [{ pricePerKg: 0.01 }] },
+    });
+    assert.equal(checkout.status, 201, checkout.text);
+    const order = checkout.json.orders[0];
+    assert.equal(order.status, 'Requested');
+    assert.equal(order.totalAmount, 24, 'total must be calculated on the server (2 kg × ₹12)');
+    assert.equal(order.subtotal, 24);
+    orderIds.push(order.id);
+  }
+
+  const confirmations = await Promise.all(orderIds.map((id) => api('POST', `/api/orders/${id}/confirm`, { token: society.accessToken, body: {} })));
+  const okCount = confirmations.filter((r) => r.status === 200).length;
+  const failed = confirmations.filter((r) => r.status !== 200);
+  assert.equal(okCount, target, `exactly ${target} confirmations should succeed`);
+  assert.equal(failed.length, 6 - target);
+  for (const f of failed) {
+    assert.equal(f.status, 409, f.text);
+    assert.match(f.json.error, /Not enough unreserved stock/i);
+  }
+
+  const afterListing = await Listing.findById(listing._id).lean();
+  assert.equal(afterListing.availableKg, 0);
+  assert.equal(afterListing.reservedKg, 2 + 2 * target);
+  assert.ok(afterListing.availableKg >= 0, 'stock can never go negative');
+  const afterBatch = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
+  assert.equal(afterBatch.reservedKg, 2 + 2 * target);
+  assert.equal(Math.round((afterListing.availableKg + afterListing.reservedKg + afterListing.soldKg) * 100) / 100, afterListing.quantityKg);
+
+  // Buyer cannot cancel a Confirmed order; the seller can, and stock returns to available
+  const confirmedId = orderIds[confirmations.findIndex((r) => r.status === 200)];
+  const buyerIdx = confirmations.findIndex((r) => r.status === 200);
+  const buyerCancel = await api('POST', `/api/orders/${confirmedId}/cancel`, { token: buyers[buyerIdx], body: {} });
+  assert.equal(buyerCancel.status, 403);
+  const sellerCancel = await api('POST', `/api/orders/${confirmedId}/cancel`, { token: society.accessToken, body: { reason: 'Test release' } });
+  assert.equal(sellerCancel.status, 200, sellerCancel.text);
+  const released = await Listing.findById(listing._id).lean();
+  assert.equal(released.availableKg, 2);
+  assert.equal(released.reservedKg, 2 * target);
+
+  // A second confirmation on the now-confirmed order is rejected (no double reservation)
+  const reconfirm = await api('POST', `/api/orders/${confirmedId}/confirm`, { token: society.accessToken, body: {} });
+  assert.equal(reconfirm.status, 409);
+
+  // Dispatch and deliver one of the confirmed orders
+  const dispatchId = orderIds[confirmations.findIndex((r) => r.status === 200 && orderIds[confirmations.indexOf(r)] !== confirmedId)];
+  const disp = await api('POST', `/api/orders/${dispatchId}/dispatch`, { token: society.accessToken, body: {} });
+  assert.equal(disp.status, 200, disp.text);
+  const delivered = await api('POST', `/api/orders/${dispatchId}/deliver`, { token: society.accessToken, body: {} });
+  assert.equal(delivered.status, 200, delivered.text);
+  const soldListing = await Listing.findById(listing._id).lean();
+  assert.equal(soldListing.soldKg, 4 + 2, 'dispatch moves reserved stock into sold');
+  const soldBatch = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
+  assert.equal(soldBatch.soldKg, 5 + 2);
+  // 4 confirmed race orders (8 kg) + 2 kg demo order; one race order cancelled and one dispatched leaves 4 + 2 = 6 kg reserved.
+  assert.equal(soldBatch.reservedKg, 2 + 2 * (target - 2));
+
+  // Review only after delivery, once per order
+  const dIdx = confirmations.findIndex((r) => r.status === 200 && orderIds[confirmations.indexOf(r)] !== confirmedId);
+  const review = await api('POST', `/api/orders/${dispatchId}/review`, { token: buyers[dIdx], body: { rating: 5, comment: 'Delivered as described.' } });
+  assert.equal(review.status, 201, review.text);
+  const reviewAgain = await api('POST', `/api/orders/${dispatchId}/review`, { token: buyers[dIdx], body: { rating: 4, comment: 'Again' } });
+  assert.equal(reviewAgain.status, 409);
+  const earlyReview = await api('POST', `/api/orders/${confirmedId}/review`, { token: buyers[buyerIdx], body: { rating: 5 } });
+  assert.equal(earlyReview.status, 409, 'cannot review an order that is not delivered');
+});
+
+test('inspection, harvest, packing, passport QR and listing rules work end to end', async () => {
+  const operator = await login('operator');
+  const society = await login('society_admin');
+
+  // Listing a non-harvested batch is rejected
+  const beforeHarvest = await api('POST', '/api/shop/listings', {
+    token: society.accessToken,
+    body: { batchId: 'B-2026-013', title: 'Too early listing', quantityKg: 2, pricePerKg: 12 },
+  });
+  assert.equal(beforeHarvest.status, 409);
+
+  // Harvest without approved inspection is rejected
+  const early = await api('POST', '/api/operator/batches/B-2026-013/harvest', { token: operator.accessToken, body: { finalWeightKg: 22 } });
+  assert.equal(early.status, 409);
+
+  // Inspection approval needs the full checklist
+  const partial = await api('POST', '/api/operator/batches/B-2026-013/inspect', {
+    token: operator.accessToken,
+    body: { decision: 'approved', checklist: { temperatureOk: true, moistureOk: true } },
+  });
+  assert.equal(partial.status, 422);
+
+  const approved = await api('POST', '/api/operator/batches/B-2026-013/inspect', {
+    token: operator.accessToken,
+    body: { decision: 'approved', notes: 'Test approval: cured, earthy odour, no contaminants.', checklist: { temperatureOk: true, moistureOk: true, noContaminants: true, odourOk: true, curedEnough: true } },
+  });
+  assert.equal(approved.status, 200, approved.text);
+  assert.equal(approved.json.batch.inspection.result, 'approved');
+
+  // Final weight above the recorded starting weight is rejected
+  const tooHeavy = await api('POST', '/api/operator/batches/B-2026-013/harvest', { token: operator.accessToken, body: { finalWeightKg: 500 } });
+  assert.equal(tooHeavy.status, 422);
+
+  const harvest = await api('POST', '/api/operator/batches/B-2026-013/harvest', { token: operator.accessToken, body: { finalWeightKg: 24 } });
+  assert.equal(harvest.status, 200, harvest.text);
+  assert.equal(harvest.json.batch.harvest.finalWeightKg, 24);
+  assert.equal(harvest.json.batch.currentStage, 'Harvested');
+  // Second harvest is rejected
+  const again = await api('POST', '/api/operator/batches/B-2026-013/harvest', { token: operator.accessToken, body: { finalWeightKg: 20 } });
+  assert.equal(again.status, 409);
+
+  // Packing more than the measured harvest is rejected
+  const overPack = await api('POST', '/api/operator/batches/B-2026-013/pack', { token: operator.accessToken, body: { bagCount: 12, weightPerBagKg: 2.5 } });
+  assert.equal(overPack.status, 422);
+
+  const pack = await api('POST', '/api/operator/batches/B-2026-013/pack', { token: operator.accessToken, body: { bagCount: 6, weightPerBagKg: 2.5 } });
+  assert.equal(pack.status, 201, pack.text);
+  assert.equal(pack.json.bags.length, 6);
+  assert.ok(pack.json.bags[0].qrDataUrl.startsWith('data:image/png;base64,'));
+  assert.ok(pack.json.bags[0].passportPath.startsWith('/passport/'));
+  const detail = await api('GET', '/api/operator/batches/B-2026-013', { token: operator.accessToken });
+  assert.equal(detail.json.batch.inventory.totalPackedKg, 15);
+  assert.equal(detail.json.batch.inventory.unlistedKg, 15);
+  assert.equal(detail.json.batch.listable, true);
+
+  // Bag passport resolves publicly without auth
+  const bagToken = pack.json.bags[0].passportPath.split('/').pop();
+  const pp = await api('GET', `/api/public/passport/${bagToken}`);
+  assert.equal(pp.status, 200, pp.text);
+  assert.equal(pp.json.passport.bagWeightKg, 2.5);
+  assert.equal(pp.json.passport.curingDays, 19);
+  assert.equal(pp.json.passport.operatorApproval.approved, true);
+
+  // Listing the harvested batch moves stock from unlisted to available
+  const list = await api('POST', '/api/shop/listings', {
+    token: society.accessToken,
+    body: { batchId: 'B-2026-013', title: 'Freshly harvested batch B-2026-013', quantityKg: 10, pricePerKg: 13 },
+  });
+  assert.equal(list.status, 201, list.text);
+  assert.equal(list.json.listing.status, 'active');
+  const after = await Batch.findOne({ batchId: 'B-2026-013' }).lean();
+  assert.equal(after.unlistedKg, 5);
+  assert.equal(after.totalPackedKg, 15);
+  // Over-listing is rejected
+  const overList = await api('POST', '/api/shop/listings', {
+    token: society.accessToken,
+    body: { batchId: 'B-2026-013', title: 'Too much stock', quantityKg: 6, pricePerKg: 13 },
+  });
+  assert.equal(overList.status, 422);
+
+  // Pause returns unreserved stock to the batch; resume takes it back
+  const pause = await api('POST', `/api/shop/listings/${list.json.listing.id}/pause`, { token: society.accessToken, body: {} });
+  assert.equal(pause.status, 200, pause.text);
+  assert.equal(pause.json.listing.availableKg, 0);
+  let b = await Batch.findOne({ batchId: 'B-2026-013' }).lean();
+  assert.equal(b.unlistedKg, 15);
+  const resume = await api('POST', `/api/shop/listings/${list.json.listing.id}/resume`, { token: society.accessToken, body: {} });
+  assert.equal(resume.status, 200, resume.text);
+  b = await Batch.findOne({ batchId: 'B-2026-013' }).lean();
+  assert.equal(b.unlistedKg, 5);
+});
+
+test('resident share-back listings need approval and cannot exceed the household allocation', async () => {
+  const resident = await login('resident');
+  const society = await login('society_admin');
+
+  // Existing allocation for HH-001 on B-2026-012 is 3 kg, of which 3 kg is already listed -> new listing rejected
+  const over = await api('POST', '/api/shop/listings', {
+    token: resident.accessToken,
+    body: { batchId: 'B-2026-012', title: 'Allocation overshoot', quantityKg: 1, pricePerKg: 12 },
+  });
+  assert.equal(over.status, 422);
+  assert.match(over.json.error, /share-back allocation/i);
+
+  // HH-003 has a pending listing -> approving it makes it public
+  const pending = await api('GET', '/api/society/residents', { token: society.accessToken });
+  const pendingListing = pending.json.pendingListings[0];
+  assert.ok(pendingListing, 'pending resident listing exists in demo data');
+  const noReason = await api('POST', `/api/shop/listings/${pendingListing.id}/reject`, { token: society.accessToken, body: { reason: '' } });
+  assert.equal(noReason.status, 422);
+  const approve = await api('POST', `/api/shop/listings/${pendingListing.id}/approve`, { token: society.accessToken, body: {} });
+  assert.equal(approve.status, 200, approve.text);
+  assert.equal(approve.json.listing.status, 'active');
+
+  // A resident cannot approve their own listing
+  const selfApprove = await api('POST', `/api/shop/listings/${pendingListing.id}/approve`, { token: resident.accessToken, body: {} });
+  assert.equal(selfApprove.status, 403);
+
+  // Server-calculated share-back values are exposed in the residents view
+  const after = await api('GET', '/api/society/residents', { token: society.accessToken });
+  const asha = after.json.residents.find((r) => r.householdCode === 'HH-001');
+  // Allocation for batch B-2026-012: (45 kg verified ÷ 120 kg batch verified) × 25% × 32 kg harvest = 3 kg, fully listed.
+  const alloc012 = asha.shareBack.batches.find((b) => b.batchId === 'B-2026-012');
+  assert.ok(alloc012, 'HH-001 has a B-2026-012 share-back allocation');
+  assert.equal(alloc012.allocationKg, 3);
+  assert.equal(alloc012.usedKg, 3);
+  assert.equal(alloc012.availableKg, 0);
+  // Totals equal the sum of the per-batch allocations (server-calculated)
+  const sumAlloc = Math.round(asha.shareBack.batches.reduce((s, b) => s + b.allocationKg, 0) * 100) / 100;
+  assert.equal(asha.shareBack.allocationKg, sumAlloc);
+  assert.match(after.json.society.shareBackFormula, /share-back %/);
+});
+
+test('device API uses per-device keys, ingests readings, resolves deposit sessions and executes queued commands', async () => {
+  const platform = await login('platform_admin');
+  const operator = await login('operator');
+  const resident = await login('resident');
+
+  // Register a non-simulated device and receive the key exactly once
+  const reg = await api('POST', '/api/platform/devices', {
+    token: platform.accessToken,
+    body: { societyId: (await mongoose.model('Society').findOne({ code: 'GREENMEADOWS' }).lean())._id.toString(), deviceId: 'TEST-BIN-01', name: 'Test hardware bin', location: 'Test bay', simulation: false },
+  });
+  assert.equal(reg.status, 201, reg.text);
+  const apiKey = reg.json.apiKey;
+  assert.ok(apiKey && apiKey.startsWith('ciq_'));
+  const stored = await Device.findOne({ deviceId: 'TEST-BIN-01' }).lean();
+  assert.notEqual(stored.apiKeyHash, apiKey, 'raw key must never be stored');
+  assert.equal(stored.apiKeyHash.length, 64);
+
+  // Bad key and unknown device are rejected
+  assert.equal((await api('POST', '/api/device/readings', { headers: { 'x-device-id': 'TEST-BIN-01', 'x-device-key': 'wrong' }, body: { temperature: 50 } })).status, 401);
+  assert.equal((await api('POST', '/api/device/readings', { headers: { 'x-device-id': 'NOPE', 'x-device-key': apiKey }, body: { temperature: 50 } })).status, 401);
+
+  // Key rotation invalidates the old key
+  const rot = await api('POST', '/api/platform/devices/TEST-BIN-01/rotate-key', { token: platform.accessToken, body: {} });
+  assert.equal(rot.status, 200);
+  const oldKey = apiKey;
+  const newKey = rot.json.apiKey;
+  assert.notEqual(newKey, oldKey);
+  assert.equal((await api('POST', '/api/device/readings', { headers: { 'x-device-id': 'TEST-BIN-01', 'x-device-key': oldKey }, body: { temperature: 50 } })).status, 401);
+  const devHeaders = { 'x-device-id': 'TEST-BIN-01', 'x-device-key': newKey };
+
+  // Create an open batch on the new device
+  const batchRes = await api('POST', '/api/operator/batches', { token: operator.accessToken, body: { deviceId: 'TEST-BIN-01', wasteType: 'Kitchen wet waste', source: 'Test bay' } });
+  assert.equal(batchRes.status, 201, batchRes.text);
+  const newBatchId = batchRes.json.batch.batchId;
+  // A second open batch on the same unit is rejected
+  const dupBatch = await api('POST', '/api/operator/batches', { token: operator.accessToken, body: { deviceId: 'TEST-BIN-01', wasteType: 'Kitchen wet waste' } });
+  assert.equal(dupBatch.status, 409);
+
+  // Device posts hardware readings
+  const rd = await api('POST', '/api/device/readings', { headers: devHeaders, body: { temperature: 57.5, moisture: 33.2, weightKg: 1.2 } });
+  assert.equal(rd.status, 201, rd.text);
+  const reading = await SensorReading.findOne({ deviceId: 'TEST-BIN-01' }).sort({ timestamp: -1 }).lean();
+  assert.equal(reading.source, 'hardware');
+  assert.equal(reading.demo, false);
+  assert.equal(reading.batchId, newBatchId);
+
+  // A real hardware reading makes the public impact endpoint report real unit data
+  const impact = await api('GET', '/api/public/impact');
+  assert.equal(impact.json.hasRealUnitData, true);
+
+  // Low moisture on hardware creates an alert with no duplicate open alert
+  const lowRead = await api('POST', '/api/device/readings', { headers: devHeaders, body: { temperature: 56.0, moisture: 30.5, weightKg: 1.2 } });
+  assert.equal(lowRead.status, 201);
+  const alerts = await Alert.find({ deviceId: 'TEST-BIN-01', type: 'low_moisture' }).lean();
+  assert.equal(alerts.length, 1);
+
+  // Operator queues a spray command for the hardware unit (server records pending recheck)
+  const spray = await api('POST', '/api/operator/devices/TEST-BIN-01/spray', { token: operator.accessToken, body: { litres: 0.2 } });
+  assert.equal(spray.status, 200, spray.text);
+  assert.equal(spray.json.queued, true);
+  assert.equal(spray.json.correction.recheckPending, true);
+
+  // Device polls commands, acknowledges execution, then a new reading resolves the moisture recheck
+  const poll = await api('GET', '/api/device/commands', { headers: devHeaders });
+  assert.equal(poll.status, 200);
+  assert.ok(poll.json.commands.some((c) => c.type === 'spray' && c.commandId === spray.json.commandId));
+  const ack = await api('POST', `/api/device/commands/${spray.json.commandId}/ack`, { headers: devHeaders, body: { status: 'executed', detail: 'Pump ran' } });
+  assert.equal(ack.status, 200, ack.text);
+  // Second ack is rejected
+  const ack2 = await api('POST', `/api/device/commands/${spray.json.commandId}/ack`, { headers: devHeaders, body: { status: 'executed' } });
+  assert.equal(ack2.status, 409);
+  const postRead = await api('POST', '/api/device/readings', { headers: devHeaders, body: { temperature: 55.1, moisture: 45.8, weightKg: 1.2 } });
+  assert.equal(postRead.status, 201);
+  const batchDetail = await api('GET', `/api/operator/batches/${newBatchId}`, { token: operator.accessToken });
+  const correction = batchDetail.json.batch.corrections[0];
+  assert.equal(correction.beforeMoisture, 30.5);
+  assert.equal(correction.afterMoisture, 45.8);
+  assert.equal(correction.recheckPending, false);
+  assert.equal(correction.improved, true);
+  // The low-moisture alert was not duplicated after the improved reading
+  assert.equal(await Alert.countDocuments({ deviceId: 'TEST-BIN-01', type: 'low_moisture' }), 1);
+
+  // Deposit via device: app opens session -> device polls -> device posts measured weight
+  const hs = (await api('GET', '/api/resident/home', { token: resident.accessToken })).json;
+  assert.equal(hs.household.code, 'HH-001');
+  const session = await api('POST', '/api/resident/deposits/sessions', { token: resident.accessToken, body: { deviceId: 'GM-BIN-01' } });
+  assert.equal(session.status, 201, session.text);
+  // A different device must not be able to use another device's session
+  const wrongDev = await api('POST', '/api/device/deposits', { headers: devHeaders, body: { sessionId: session.json.session.id, weightKg: 2.5 } });
+  assert.equal(wrongDev.status, 404);
+  // Hardware key for GM-BIN-01 is not known to the test; simulate by registering a fresh device with a batch and using its own session.
+  const s2 = await api('POST', '/api/resident/deposits/sessions', { token: resident.accessToken, body: { deviceId: 'TEST-BIN-01' } });
+  assert.equal(s2.status, 201, s2.text);
+  const pollSess = await api('GET', '/api/device/deposit-session', { headers: devHeaders });
+  assert.equal(pollSess.json.session.id, s2.json.session.id);
+  assert.equal(pollSess.json.session.householdCode, undefined, 'firmware never receives household identifiers');
+  const devDep = await api('POST', '/api/device/deposits', { headers: devHeaders, body: { sessionId: s2.json.session.id, weightKg: 2.5 } });
+  assert.equal(devDep.status, 201, devDep.text);
+  const depRow = await Deposit.findById(devDep.json.depositId).lean();
+  assert.equal(depRow.source, 'device');
+  assert.equal(depRow.status, 'pending');
+  assert.equal(depRow.householdId.toString(), (await Household.findOne({ code: 'HH-001' }).lean())._id.toString());
+  const pollAgain = await api('GET', '/api/device/deposit-session', { headers: devHeaders });
+  assert.equal(pollAgain.json.session, null);
+
+  // Stir command on hardware: blocked by e-stop, otherwise queued and acknowledged by device
+  const estop = await api('POST', '/api/operator/devices/TEST-BIN-01/emergency-stop', { token: operator.accessToken, body: {} });
+  assert.equal(estop.status, 200);
+  const poll2 = await api('GET', '/api/device/commands', { headers: devHeaders });
+  assert.equal(poll2.json.emergencyStop, true);
+  assert.equal((await api('POST', '/api/operator/devices/TEST-BIN-01/stir', { token: operator.accessToken, body: {} })).status, 409);
+  await api('POST', '/api/operator/devices/TEST-BIN-01/reset', { token: operator.accessToken, body: {} });
+  const stir = await api('POST', '/api/operator/devices/TEST-BIN-01/stir', { token: operator.accessToken, body: {} });
+  assert.equal(stir.status, 200, stir.text);
+  assert.equal(stir.json.queued, true);
+  const poll3 = await api('GET', '/api/device/commands', { headers: devHeaders });
+  assert.ok(poll3.json.commands.some((c) => c.type === 'stir'));
+  const ackStir = await api('POST', `/api/device/commands/${stir.json.commandId}/ack`, { headers: devHeaders, body: { status: 'executed' } });
+  assert.equal(ackStir.status, 200);
+  const devAfter = await Device.findOne({ deviceId: 'TEST-BIN-01' }).lean();
+  assert.ok(devAfter.lastStirAt, 'acknowledged stir updates lastStirAt');
+});
+
+test('privacy deletion anonymises the resident but keeps pseudonymous deposit totals', async () => {
+  const reg = await registerUser({ role: 'resident', name: 'Ephemeral Resident', phone: uniquePhone(), password: 'Passw0rd1', societyCode: 'GREENMEADOWS', email: 'ephemeral@example.test' });
+  assert.equal(reg.status, 201, reg.text);
+  const token = reg.json.accessToken;
+  const phone = reg.json.user.phone;
+  const code = reg.json.user.householdCode;
+  assert.ok(/^HH-\d{3}$/.test(code));
+  const hh = await Household.findOne({ code, societyId: reg.json.user.societyId }).lean();
+  // Attach a historical deposit under the household to verify totals survive
+  await Deposit.create({ societyId: hh.societyId, householdId: hh._id, batchId: 'B-2026-014', weightKg: 1.75, deviceId: 'GM-BIN-01', status: 'verified', source: 'simulation' });
+
+  const noConfirm = await api('POST', '/api/resident/privacy/delete', { token, body: {} });
+  assert.equal(noConfirm.status, 422);
+  const del = await api('POST', '/api/resident/privacy/delete', { token, body: { confirm: true } });
+  assert.equal(del.status, 200, del.text);
+
+  const user = await User.findOne({ phone }).lean();
+  assert.ok(!user, 'phone number is overwritten');
+  const anon = await User.findOne({ anonymisedAt: { $ne: null }, name: 'Deleted household' }).lean();
+  assert.ok(anon);
+  assert.equal(anon.active, false);
+  assert.equal(anon.email, undefined);
+  assert.ok(!String(anon.phone).includes(phone));
+  const hhAfter = await Household.findById(hh._id).lean();
+  assert.equal(hhAfter.residentName, 'Deleted household');
+  assert.equal(hhAfter.active, false);
+  assert.equal(hhAfter.code, code, 'pseudonymous code is kept for traceability');
+  assert.equal(await Deposit.countDocuments({ householdId: hh._id }), 1, 'deposit weight history is kept');
+  // Old token no longer works
+  const me = await api('GET', '/api/auth/me', { token });
+  assert.equal(me.status, 401);
+});
+
+test('platform admin can manage users safely, settings validate and audit export works', async () => {
+  const platform = await login('platform_admin');
+  const token = platform.accessToken;
+
+  // Cannot deactivate own account
+  const self = await api('PATCH', `/api/platform/users/${platform.user.id}`, { token, body: { active: false } });
+  assert.equal(self.status, 409);
+  // Cannot demote self
+  const selfRole = await api('PATCH', `/api/platform/users/${platform.user.id}`, { token, body: { role: 'resident' } });
+  assert.equal(selfRole.status, 409);
+
+  // Settings validation: out-of-band values are rejected; valid update returns changed keys
+  const bad = await api('PUT', '/api/platform/settings', { token, body: { values: { moistureLow: 200 } } });
+  assert.equal(bad.status, 422);
+  const badBand = await api('PUT', '/api/platform/settings', { token, body: { values: { moistureLow: 65, moistureHigh: 62 } } });
+  assert.equal(badBand.status, 422);
+  const unknown = await api('PUT', '/api/platform/settings', { token, body: { values: { notASetting: 1 } } });
+  assert.equal(unknown.status, 422);
+  const good = await api('PUT', '/api/platform/settings', { token, body: { values: { stirIntervalHours: 26 } } });
+  assert.equal(good.status, 200, good.text);
+  assert.equal(good.json.changed[0].to, 26);
+  // Restore for other tests
+  await api('PUT', '/api/platform/settings', { token, body: { values: { stirIntervalHours: 24 } } });
+
+  // Audit CSV export
+  const csv = await api('GET', '/api/platform/audit/export.csv?action=device_command', { token, raw: true });
+  assert.equal(csv.status, 200);
+  assert.match(csv.text.split('\r\n')[0], /createdAt,actorRole,actorName,action/);
+  assert.ok(csv.text.length > 50);
+
+  // Dry waste partner stays hidden until confirmed
+  const partner = await api('POST', '/api/platform/partners', { token, body: { name: 'Test Recycler', materials: ['paper'], areas: ['Kothrud'], type: 'dropoff' } });
+  assert.equal(partner.status, 201, partner.text);
+  assert.equal(partner.json.partner.status, 'hidden');
+  const resident = await login('resident');
+  const hiddenForResident = await api('GET', '/api/resident/dry-waste', { token: resident.accessToken });
+  assert.ok(!hiddenForResident.json.partners.some((p) => p.name === 'Test Recycler'));
+  const confirm = await api('POST', `/api/platform/partners/${partner.json.partner.id}/confirm`, { token, body: {} });
+  assert.equal(confirm.status, 200);
+  const visibleForResident = await api('GET', '/api/resident/dry-waste', { token: resident.accessToken });
+  assert.ok(visibleForResident.json.partners.some((p) => p.name === 'Test Recycler'));
+
+  // Demo account listing is only available in demo mode
+  const demo = await api('GET', '/api/auth/demo-accounts');
+  assert.equal(demo.status, 200);
+  assert.equal(demo.json.accounts.length, 5);
+});
