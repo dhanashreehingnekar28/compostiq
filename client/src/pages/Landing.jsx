@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronDown, Clock, Cpu, Droplets, FileCheck2, Gauge as GaugeIcon,
-  Leaf, Lock, Menu, Moon, Package, QrCode, Recycle, Scale, ScanLine, ShieldCheck, ShoppingBag, SlidersHorizontal,
-  Sparkles, Store, Sun, Thermometer, Trash2, TrendingUp, Truck, Users, X,
+  ArrowDown, ArrowRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronDown, Clock, Cpu, Droplets, FileCheck2,
+  Gauge as GaugeIcon, Leaf, Lock, Menu, Moon, Package, QrCode, Recycle, Scale, ScanLine, ShieldCheck, ShoppingBag,
+  SlidersHorizontal, Sparkles, Store, Sun, Thermometer, Trash2, TrendingUp, Truck, Users, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
 import { get, errorMessage } from '../lib/api.js';
 import { useAsync, useDocumentTitle } from '../lib/hooks.js';
-import { money, kg, relativeTime, fmtDate } from '../lib/format.js';
+import { money, kg, fmtDate } from '../lib/format.js';
 import { Badge, Button, DemoBadge, EstimateBadge, Spinner, Stars } from '../components/ui/index.jsx';
-import { Logo } from '../components/AppShell.jsx';
 
 const NAV_LINKS = [
   { id: 'how-it-works', label: 'How it works' },
@@ -28,7 +27,29 @@ function scrollToId(id) {
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
 }
 
-/* ------------------------------ Sticky nav ------------------------------- */
+/* --------------------------- Floating pill nav --------------------------- */
+function NavBrand({ onClick }) {
+  return (
+    <Link
+      to="/"
+      onClick={onClick}
+      className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[16px] px-3 py-2 text-white transition-transform duration-200 hover:scale-[1.02]"
+      style={{ background: 'linear-gradient(135deg, #1f613d 0%, #0f3b25 100%)', boxShadow: '0 12px 24px -14px rgba(12, 46, 27, 0.9)' }}
+      aria-label="CompostIQ home"
+    >
+      <span className="grid h-7 w-7 place-items-center rounded-[10px]" style={{ background: 'rgba(255,255,255,0.14)', color: '#b9f05a' }} aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 32 32" fill="none">
+          <path d="M16 4c6 4 9 9 9 14a9 9 0 0 1-18 0c0-5 3-10 9-14Z" fill="currentColor" />
+          <path d="M16 10v13M16 16l4-3.5M16 20l-4-3.5" stroke="#0f3b25" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </span>
+      <span className="font-heading text-[1.05rem] font-bold tracking-tight">
+        Compost<span style={{ color: '#b9f05a' }}>IQ</span>
+      </span>
+    </Link>
+  );
+}
+
 function LandingNav({ theme, toggleTheme }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -40,7 +61,7 @@ function LandingNav({ theme, toggleTheme }) {
       let current = '';
       for (const l of NAV_LINKS) {
         const el = document.getElementById(l.id);
-        if (el && el.getBoundingClientRect().top <= 140) current = l.id;
+        if (el && el.getBoundingClientRect().top <= 150) current = l.id;
       }
       setActive(current);
     };
@@ -56,53 +77,102 @@ function LandingNav({ theme, toggleTheme }) {
   }, []);
 
   const go = (id) => { setOpen(false); scrollToId(id); };
+  const reduce = useReducedMotion();
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50">
-      <div className={`transition-all duration-200 ${scrolled ? 'glass shadow-[var(--shadow-sm)]' : ''}`} style={!scrolled ? { background: 'transparent' } : undefined}>
-        <div className="page-wrap flex h-16 items-center justify-between gap-3">
-          <Logo />
-          <nav aria-label="Landing sections" className="hidden items-center gap-1 lg:flex">
-            {NAV_LINKS.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => go(l.id)}
-                className="rounded-xl px-3 py-2 text-sm font-medium transition-colors"
-                style={{ color: active === l.id ? 'var(--brand)' : 'var(--text-2)', background: active === l.id ? 'var(--brand-soft)' : 'transparent' }}
-              >
-                {l.label}
-              </button>
-            ))}
+    <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-5 sm:pt-4">
+      <div
+        className="page-wrap rounded-[22px] px-2.5 py-2 transition-shadow duration-300 sm:px-3"
+        style={{
+          background: 'color-mix(in srgb, var(--surface) 86%, transparent)',
+          backdropFilter: 'blur(20px) saturate(1.45)',
+          WebkitBackdropFilter: 'blur(20px) saturate(1.45)',
+          border: '1px solid color-mix(in srgb, var(--border) 80%, transparent)',
+          boxShadow: scrolled ? 'var(--shadow)' : 'var(--shadow-sm)',
+        }}
+      >
+        <div className="flex h-12 items-center justify-between gap-3">
+          <NavBrand onClick={() => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })} />
+
+          <nav aria-label="Landing sections" className="hidden items-center gap-0.5 lg:flex">
+            {NAV_LINKS.map((l) => {
+              const isActive = active === l.id;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => go(l.id)}
+                  className="relative rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors duration-200"
+                  style={{ color: isActive ? 'var(--brand)' : 'var(--text-2)' }}
+                >
+                  {isActive ? (
+                    <motion.span
+                      layoutId="landing-nav-active"
+                      className="absolute inset-0 rounded-full"
+                      style={{ background: 'var(--brand-soft)' }}
+                      transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 460, damping: 36 }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="relative z-10">{l.label}</span>
+                </button>
+              );
+            })}
           </nav>
+
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={toggleTheme} className="btn btn-ghost btn-icon" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
-              {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            <button type="button" onClick={toggleTheme} className="btn btn-ghost btn-icon !h-9 !w-9" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+              {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
             </button>
-            <Link to="/login" className="btn btn-ghost btn-sm sm:!px-4 sm:!py-2.5 sm:text-sm">Sign in</Link>
-            <Link to="/register" className="btn btn-primary btn-sm hidden sm:inline-flex sm:!px-4 sm:!py-2.5 sm:text-sm">Get started</Link>
-            <button type="button" onClick={() => setOpen((o) => !o)} className="btn btn-ghost btn-icon lg:hidden" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="landing-mobile-menu">
+            <Link to="/login" className="hidden rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.07] sm:inline-flex" style={{ color: 'var(--text)' }}>
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              className="btn btn-dark btn-sm btn-sheen hidden !px-4 !py-2.5 sm:inline-flex"
+            >
+              Get started <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              className="btn btn-ghost btn-icon !h-9 !w-9 lg:hidden"
+              aria-label={open ? 'Close menu' : 'Open menu'}
+              aria-expanded={open}
+              aria-controls="landing-mobile-menu"
+            >
               {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
             </button>
           </div>
         </div>
       </div>
+
       <AnimatePresence>
         {open ? (
           <motion.nav
             id="landing-mobile-menu"
             aria-label="Landing sections"
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.16 }}
-            className="glass mx-3 mt-1 overflow-hidden rounded-2xl p-2 lg:hidden"
-            style={{ boxShadow: 'var(--shadow)' }}
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="page-wrap mt-2 overflow-hidden rounded-[22px] p-2 lg:hidden"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}
           >
-            {NAV_LINKS.map((l) => (
-              <button key={l.id} type="button" onClick={() => go(l.id)} className="nav-item w-full text-left">{l.label}</button>
+            {NAV_LINKS.map((l, i) => (
+              <motion.button
+                key={l.id}
+                type="button"
+                onClick={() => go(l.id)}
+                className="nav-item w-full text-left"
+                initial={reduce ? false : { opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.03 * i, duration: 0.22 }}
+              >
+                {l.label}
+              </motion.button>
             ))}
-            <div className="mt-2 grid grid-cols-2 gap-2 border-t pt-2" style={{ borderColor: 'var(--border)' }}>
+            <div className="mt-2 grid grid-cols-2 gap-2 border-t p-1 pt-3" style={{ borderColor: 'var(--border)' }}>
               <Link to="/login" onClick={() => setOpen(false)} className="btn btn-secondary">Sign in</Link>
               <Link to="/register" onClick={() => setOpen(false)} className="btn btn-primary">Get started</Link>
             </div>
@@ -120,10 +190,10 @@ function Reveal({ children, delay = 0, className = '', as = 'div' }) {
   return (
     <M
       className={className}
-      initial={reduce ? false : { opacity: 0, y: 22 }}
+      initial={reduce ? false : { opacity: 0, y: 28 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.18 }}
-      transition={{ duration: 0.45, delay, ease: [0.22, 1, 0.36, 1] }}
+      viewport={{ once: true, amount: 0.16 }}
+      transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </M>
@@ -132,10 +202,13 @@ function Reveal({ children, delay = 0, className = '', as = 'div' }) {
 
 function SectionHead({ eyebrow, title, intro, center = false, id }) {
   return (
-    <div id={id} className={`scroll-mt-24 ${center ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}`}>
-      <p className="eyebrow">{eyebrow}</p>
-      <h2 className="mt-2 font-heading text-2xl font-semibold sm:text-3xl lg:text-[2.15rem]">{title}</h2>
-      {intro ? <p className="mt-3 text-sm leading-relaxed sm:text-base" style={{ color: 'var(--text-2)' }}>{intro}</p> : null}
+    <div id={id} className={`scroll-mt-28 ${center ? 'mx-auto max-w-3xl text-center' : 'max-w-2xl'}`}>
+      <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em]" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}>
+        <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} aria-hidden="true" />
+        {eyebrow}
+      </span>
+      <h2 className="mt-4 font-heading text-[1.75rem] font-semibold leading-[1.08] sm:text-4xl lg:text-[2.65rem]">{title}</h2>
+      {intro ? <p className="mt-4 text-[15px] leading-relaxed sm:text-base" style={{ color: 'var(--text-2)' }}>{intro}</p> : null}
     </div>
   );
 }
@@ -159,11 +232,36 @@ function HeroBin() {
 
   return (
     <div className="relative mx-auto w-full max-w-md">
-      <div className="glass relative overflow-hidden rounded-[28px] p-5 shadow-[var(--shadow)] sm:p-6">
+      {/* Soft orbital decoration behind the card */}
+      <div className="pointer-events-none absolute -inset-8 -z-0 opacity-70" aria-hidden="true">
+        <div className="animate-spin-slow absolute inset-0 rounded-full border border-dashed" style={{ borderColor: 'rgba(169, 229, 63, 0.28)' }} />
+        <div className="absolute inset-10 rounded-full" style={{ background: 'radial-gradient(circle, rgba(169,229,63,0.2), transparent 65%)' }} />
+      </div>
+
+      <motion.div
+        className="relative overflow-hidden rounded-[30px] p-5 sm:p-6"
+        style={{
+          background: 'color-mix(in srgb, var(--surface) 94%, transparent)',
+          backdropFilter: 'blur(18px)',
+          WebkitBackdropFilter: 'blur(18px)',
+          border: '1px solid rgba(255, 255, 255, 0.22)',
+          boxShadow: '0 40px 80px -30px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0,0,0,0.04)',
+          color: 'var(--text)',
+        }}
+        initial={reduce ? false : { opacity: 0, y: 22, rotate: -1 }}
+        animate={{ opacity: 1, y: 0, rotate: 0 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>Smart bin · GM-BIN-01</p>
-            <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Green Meadows Residency · Wet waste bay A</p>
+            <p className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full rounded-full opacity-70" style={{ background: 'var(--accent)', animation: reduce ? undefined : 'ciqPulseRing 1.8s ease-out infinite' }} />
+                <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: 'var(--brand)' }} />
+              </span>
+              Smart bin · GM-BIN-01
+            </p>
+            <p className="mt-0.5 text-[11px]" style={{ color: 'var(--muted)' }}>Green Meadows Residency · Wet waste bay A</p>
           </div>
           <div className="flex flex-wrap justify-end gap-1.5">
             <DemoBadge />
@@ -174,87 +272,94 @@ function HeroBin() {
         <div className="relative mt-5 grid grid-cols-[128px_1fr] items-center gap-4 sm:grid-cols-[144px_1fr] sm:gap-5">
           {/* Animated bin illustration */}
           <div className="relative mx-auto h-[190px] w-[118px] sm:h-[206px] sm:w-[132px]" aria-hidden="true">
-            <div className="absolute left-1/2 top-0 h-4 w-[86%] -translate-x-1/2 rounded-t-xl" style={{ background: 'linear-gradient(180deg, #1f5437, #163a27)' }} />
-            <div className="absolute left-1/2 top-3 h-3 w-[30%] -translate-x-1/2 rounded-b-lg" style={{ background: '#121f18' }} />
-            <div className="absolute inset-x-0 bottom-0 top-5 overflow-hidden rounded-[16px] border" style={{ background: 'linear-gradient(180deg, #2c6b45 0%, #1f5437 100%)', borderColor: 'rgba(255,255,255,0.12)' }}>
+            <div className="absolute left-1/2 top-0 h-4 w-[86%] -translate-x-1/2 rounded-t-xl" style={{ background: 'linear-gradient(180deg, #256746, #143826)' }} />
+            <div className="absolute left-1/2 top-3 h-3 w-[30%] -translate-x-1/2 rounded-b-lg" style={{ background: '#0d1a13' }} />
+            <div className="absolute inset-x-0 bottom-0 top-5 overflow-hidden rounded-[18px] border" style={{ background: 'linear-gradient(180deg, #2c6b45 0%, #1a452e 100%)', borderColor: 'rgba(255,255,255,0.14)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)' }}>
               <motion.div
                 className="absolute inset-x-0 bottom-0"
-                style={{ background: 'linear-gradient(180deg, #a87a52 0%, #6f4a2c 100%)' }}
+                style={{ background: 'linear-gradient(180deg, #b07f55 0%, #6f4a2c 100%)' }}
                 initial={false}
                 animate={{ height: `${42 + (frame * 7) % 26}%` }}
                 transition={{ duration: reduce ? 0 : 1.2, ease: 'easeInOut' }}
               />
               <motion.div
-                className="absolute inset-x-3 bottom-0 rounded-t-2xl"
-                style={{ background: 'linear-gradient(180deg, #8fa35a 0%, #4c6b32 100%)', opacity: 0.75 }}
+                className="absolute inset-x-2 bottom-0 rounded-t-2xl"
+                style={{ background: 'linear-gradient(180deg, #a4bd63 0%, #4c6b32 100%)', opacity: 0.82 }}
                 initial={false}
                 animate={{ height: `${18 + (frame * 5) % 16}%` }}
                 transition={{ duration: reduce ? 0 : 1.4, ease: 'easeInOut' }}
               />
               {!reduce ? (
                 <>
-                  <motion.span className="absolute bottom-[58%] left-[22%] h-2 w-2 rounded-full" style={{ background: 'rgba(255,255,255,0.35)' }} animate={{ y: [0, -36, 0], opacity: [0, 0.9, 0] }} transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }} />
-                  <motion.span className="absolute bottom-[46%] left-[56%] h-1.5 w-1.5 rounded-full" style={{ background: 'rgba(201,240,138,0.6)' }} animate={{ y: [0, -30, 0], opacity: [0, 0.8, 0] }} transition={{ duration: 3.8, repeat: Infinity, delay: 0.9, ease: 'easeInOut' }} />
-                  <motion.span className="absolute bottom-[50%] left-[72%] h-1.5 w-1.5 rounded-full" style={{ background: 'rgba(255,255,255,0.3)' }} animate={{ y: [0, -26, 0], opacity: [0, 0.7, 0] }} transition={{ duration: 4.1, repeat: Infinity, delay: 1.7, ease: 'easeInOut' }} />
+                  <motion.span className="absolute bottom-[58%] left-[22%] h-2 w-2 rounded-full" style={{ background: 'rgba(255,255,255,0.4)' }} animate={{ y: [0, -36, 0], opacity: [0, 0.9, 0] }} transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }} />
+                  <motion.span className="absolute bottom-[46%] left-[56%] h-1.5 w-1.5 rounded-full" style={{ background: 'rgba(190, 245, 110, 0.75)' }} animate={{ y: [0, -30, 0], opacity: [0, 0.8, 0] }} transition={{ duration: 3.8, repeat: Infinity, delay: 0.9, ease: 'easeInOut' }} />
+                  <motion.span className="absolute bottom-[50%] left-[72%] h-1.5 w-1.5 rounded-full" style={{ background: 'rgba(255,255,255,0.35)' }} animate={{ y: [0, -26, 0], opacity: [0, 0.7, 0] }} transition={{ duration: 4.1, repeat: Infinity, delay: 1.7, ease: 'easeInOut' }} />
                 </>
               ) : null}
               <div className="absolute inset-x-0 top-3 flex justify-center">
-                <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'rgba(8,20,13,0.45)', color: '#d8f9a0' }}>
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: '#a3e635' }} /> SENSING
+                <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'rgba(8,20,13,0.5)', color: '#d8f9a0', border: '1px solid rgba(169,229,63,0.28)' }}>
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} /> SENSING
                 </span>
               </div>
             </div>
-            <div className="absolute -left-1 bottom-3 h-5 w-5 rounded-full border-2" style={{ borderColor: '#a3e635', background: '#173727' }} />
+            <div className="absolute -left-1 bottom-3 h-5 w-5 rounded-full border-2" style={{ borderColor: 'var(--accent)', background: '#173727' }} />
             <div className="absolute -right-1 bottom-3 h-5 w-5 rounded-full border-2" style={{ background: '#c79a6b', borderColor: '#f4e9dc' }} />
-            <div className="absolute -bottom-1 left-1/2 h-2 w-[112%] -translate-x-1/2 rounded-full" style={{ background: 'rgba(18,45,28,0.18)', filter: 'blur(3px)' }} />
+            <div className="absolute -bottom-1 left-1/2 h-2 w-[112%] -translate-x-1/2 rounded-full" style={{ background: 'rgba(0,0,0,0.22)', filter: 'blur(3px)' }} />
           </div>
 
           {/* Live-looking readings */}
           <div className="min-w-0 space-y-2.5">
-            <div className="rounded-2xl p-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}><Thermometer size={13} style={{ color: '#e07a3f' }} aria-hidden="true" /> Temperature</span>
-                <span className="text-[10px]" style={{ color: 'var(--muted)' }}>simulated reading</span>
+            {[
+              { icon: Thermometer, label: 'Temperature', value: s.temp.toFixed(1), unit: '°C', pct: (s.temp / 70) * 100, color: '#e07a3f', note: 'simulated reading' },
+              { icon: Droplets, label: 'Moisture', value: s.moisture.toFixed(1), unit: '%', pct: s.moisture, color: '#2f8fd8', note: 'simulated reading' },
+            ].map((m) => (
+              <div key={m.label} className="rounded-2xl p-3" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}><m.icon size={13} style={{ color: m.color }} aria-hidden="true" /> {m.label}</span>
+                  <span className="text-[10px]" style={{ color: 'var(--muted)' }}>{m.note}</span>
+                </div>
+                <p className="mt-1 font-heading text-2xl font-semibold tabular-nums">{m.value} <span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>{m.unit}</span></p>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-3, var(--border))' }}>
+                  <motion.div className="h-full rounded-full" style={{ background: m.color }} animate={{ width: `${m.pct}%` }} transition={{ duration: reduce ? 0 : 0.9 }} />
+                </div>
               </div>
-              <p className="mt-1 font-heading text-2xl font-semibold tabular-nums">{s.temp.toFixed(1)} <span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>°C</span></p>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
-                <motion.div className="h-full rounded-full" style={{ background: '#e07a3f' }} animate={{ width: `${(s.temp / 70) * 100}%` }} transition={{ duration: reduce ? 0 : 0.9 }} />
-              </div>
-            </div>
-            <div className="rounded-2xl p-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}><Droplets size={13} style={{ color: '#2f8fd8' }} aria-hidden="true" /> Moisture</span>
-                <span className="text-[10px]" style={{ color: 'var(--muted)' }}>simulated reading</span>
-              </div>
-              <p className="mt-1 font-heading text-2xl font-semibold tabular-nums">{s.moisture.toFixed(1)}<span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>%</span></p>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
-                <motion.div className="h-full rounded-full" style={{ background: '#2f8fd8' }} animate={{ width: `${s.moisture}%` }} transition={{ duration: reduce ? 0 : 0.9 }} />
-              </div>
-            </div>
-            <div className="rounded-2xl p-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            ))}
+            <div className="rounded-2xl p-3" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}><Sparkles size={13} style={{ color: 'var(--brand)' }} aria-hidden="true" /> Maturity estimate</span>
                 <EstimateBadge />
               </div>
               <p className="mt-1 font-heading text-2xl font-semibold tabular-nums">{s.maturity}<span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>/100</span> <span className="ml-1 text-[11px] font-medium" style={{ color: 'var(--text-2)' }}>{s.label}</span></p>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
-                <motion.div className="h-full rounded-full" style={{ background: 'var(--brand)' }} animate={{ width: `${s.maturity}%` }} transition={{ duration: reduce ? 0 : 0.9 }} />
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-3, var(--border))' }}>
+                <motion.div className="h-full rounded-full" style={{ background: 'linear-gradient(90deg, var(--brand), var(--accent))' }} animate={{ width: `${s.maturity}%` }} transition={{ duration: reduce ? 0 : 0.9 }} />
               </div>
             </div>
           </div>
         </div>
 
-        <p className="mt-4 flex items-start gap-1.5 rounded-xl px-3 py-2 text-[11px]" style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}>
-          <ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+        <div className="mt-4 flex items-start gap-1.5 rounded-2xl px-3 py-2.5 text-[11px] leading-relaxed" style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}>
+          <ShieldCheck size={13} className="mt-0.5 shrink-0" style={{ color: 'var(--brand)' }} aria-hidden="true" />
           Demo data: these are illustrative simulated values, not a real unit. Real dashboards show measured readings with timestamps and estimates with reasons.
-        </p>
-      </div>
+        </div>
+      </motion.div>
+
       <motion.div
-        className="glass absolute -right-3 -top-4 hidden rounded-2xl px-3 py-2 text-[11px] font-semibold shadow-[var(--shadow-sm)] sm:flex sm:items-center sm:gap-1.5"
-        animate={reduce ? undefined : { y: [0, -6, 0] }}
-        transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -right-2 -top-5 hidden rounded-2xl px-3.5 py-2.5 text-[11px] font-semibold sm:flex sm:items-center sm:gap-2"
+        style={{ background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}
+        animate={reduce ? undefined : { y: [0, -8, 0] }}
+        transition={{ duration: 4.6, repeat: Infinity, ease: 'easeInOut' }}
       >
-        <QrCode size={14} style={{ color: 'var(--brand)' }} aria-hidden="true" /> Passport on every bag
+        <span className="grid h-6 w-6 place-items-center rounded-lg" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}><QrCode size={14} aria-hidden="true" /></span>
+        Passport on every bag
+      </motion.div>
+      <motion.div
+        className="absolute -bottom-5 -left-4 hidden rounded-2xl px-3.5 py-2.5 text-[11px] font-semibold sm:flex sm:items-center sm:gap-2"
+        style={{ background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}
+        animate={reduce ? undefined : { y: [0, 7, 0] }}
+        transition={{ duration: 5.2, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
+      >
+        <span className="grid h-6 w-6 place-items-center rounded-lg" style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}><Scale size={14} aria-hidden="true" /></span>
+        Weighed &amp; recorded per household
       </motion.div>
     </div>
   );
@@ -275,20 +380,23 @@ function PreviewChart({ points, index }) {
   const tPath = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${yT(p.temperature).toFixed(1)}`).join(' ');
   const mPath = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${yM(p.moisture).toFixed(1)}`).join(' ');
   const sel = points[Math.min(index, points.length - 1)];
+  const activeX = x(Math.min(index, points.length - 1));
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Temperature and moisture curve for the batch. Point ${index + 1} of ${points.length}: ${sel.temperature} degrees Celsius and ${sel.moisture} percent moisture.`}>
       {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-        <line key={f} x1={pad.l} x2={W - pad.r} y1={pad.t + f * (H - pad.t - pad.b)} y2={pad.t + f * (H - pad.t - pad.b)} stroke="var(--border)" strokeDasharray="3 4" />
+        <line key={f} x1={pad.l} x2={W - pad.r} y1={pad.t + f * (H - pad.t - pad.b)} y2={pad.t + f * (H - pad.t - pad.b)} stroke="var(--border)" strokeDasharray="3 5" />
       ))}
       <text x={4} y={pad.t + 8} fontSize="9" fill="#e07a3f">{tMax}°C</text>
       <text x={4} y={H - pad.b + 2} fontSize="9" fill="#e07a3f">{tMin}°C</text>
       <text x={W - 26} y={pad.t + 8} fontSize="9" fill="#2f8fd8">100%</text>
       <text x={W - 20} y={H - pad.b + 2} fontSize="9" fill="#2f8fd8">0%</text>
-      <path d={tPath} fill="none" stroke="#e07a3f" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-      <path d={mPath} fill="none" stroke="#2f8fd8" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-      <line x1={x(Math.min(index, points.length - 1))} x2={x(Math.min(index, points.length - 1))} y1={pad.t} y2={H - pad.b} stroke="var(--brand)" strokeWidth="1.4" strokeDasharray="4 3" />
-      <circle cx={x(Math.min(index, points.length - 1))} cy={yT(sel.temperature)} r="5" fill="#e07a3f" stroke="var(--surface)" strokeWidth="2" />
-      <circle cx={x(Math.min(index, points.length - 1))} cy={yM(sel.moisture)} r="5" fill="#2f8fd8" stroke="var(--surface)" strokeWidth="2" />
+      <path d={tPath} fill="none" stroke="#e07a3f" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={mPath} fill="none" stroke="#2f8fd8" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
+      <line x1={activeX} x2={activeX} y1={pad.t} y2={H - pad.b} stroke="var(--brand)" strokeWidth="1.4" strokeDasharray="4 3" />
+      <circle cx={activeX} cy={yT(sel.temperature)} r="8" fill="#e07a3f" opacity="0.18" />
+      <circle cx={activeX} cy={yM(sel.moisture)} r="8" fill="#2f8fd8" opacity="0.18" />
+      <circle cx={activeX} cy={yT(sel.temperature)} r="5" fill="#e07a3f" stroke="var(--surface)" strokeWidth="2" />
+      <circle cx={activeX} cy={yM(sel.moisture)} r="5" fill="#2f8fd8" stroke="var(--surface)" strokeWidth="2" />
       <text x={pad.l} y={H - 5} fontSize="9" fill="var(--muted)">{fmtDate(points[0].at)}</text>
       <text x={W - pad.r} y={H - 5} fontSize="9" fill="var(--muted)" textAnchor="end">{fmtDate(points[points.length - 1].at)}</text>
     </svg>
@@ -321,12 +429,12 @@ function PassportPreviewSection() {
   const atEnd = points.length > 0 && index >= points.length - 1;
 
   return (
-    <section className="py-14 sm:py-20" aria-labelledby="passport-title">
+    <section className="px-3 py-6 sm:px-5 sm:py-8" aria-labelledby="passport-title">
       <div className="page-wrap">
-        <SectionHead eyebrow="Traceability" title={<span id="passport-title">Every bag carries its own compost passport.</span>} intro="Scan the QR on a bag to open a public, read-only record of the batch: stage, curing time, temperature and moisture history, inspection result, intended use and packed date. No household or personal data is on it." />
-        <Reveal className="mt-8">
-          <div className="card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6" style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+        <SectionHead center eyebrow="Traceability" title={<span id="passport-title">Every bag carries its own compost passport.</span>} intro="Scan the QR on a bag to open a public, read-only record of the batch: stage, curing time, temperature and moisture history, inspection result, intended use and packed date. No household or personal data is on it." />
+        <Reveal className="mt-10">
+          <div className="card overflow-hidden" style={{ borderRadius: 32 }}>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-7" style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="badge badge-brand"><QrCode size={12} aria-hidden="true" /> Passport preview</span>
                 <DemoBadge />
@@ -349,9 +457,9 @@ function PassportPreviewSection() {
             ) : null}
             {passport && points.length ? (
               <div className="grid gap-0 lg:grid-cols-[1.55fr_1fr]">
-                <div className="p-4 sm:p-6">
+                <div className="p-5 sm:p-7">
                   <PreviewChart points={points} index={index} />
-                  <div className="mt-4">
+                  <div className="mt-5">
                     <label htmlFor="pp-slider" className="label">Drag through the batch’s life ({points.length} recorded readings)</label>
                     <input
                       id="pp-slider"
@@ -369,21 +477,21 @@ function PassportPreviewSection() {
                       <span>{fmtDate(points[points.length - 1].at)} · latest reading</span>
                     </div>
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {[
-                      { label: 'Date', value: fmtDate(sel.at || sel.timestamp), icon: Clock },
-                      { label: 'Stage then', value: stageAt, icon: TrendingUp },
-                      { label: 'Temperature', value: `${sel.temperature} °C`, icon: Thermometer },
-                      { label: 'Moisture', value: `${sel.moisture}%`, icon: Droplets },
+                      { label: 'Date', value: fmtDate(sel.at || sel.timestamp), icon: Clock, color: 'var(--brand)' },
+                      { label: 'Stage then', value: stageAt, icon: TrendingUp, color: 'var(--brand)' },
+                      { label: 'Temperature', value: `${sel.temperature} °C`, icon: Thermometer, color: '#e07a3f' },
+                      { label: 'Moisture', value: `${sel.moisture}%`, icon: Droplets, color: '#2f8fd8' },
                     ].map((c) => (
-                      <div key={c.label} className="card-soft p-3">
-                        <p className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--muted)' }}><c.icon size={12} aria-hidden="true" /> {c.label}</p>
-                        <p className="mt-0.5 text-sm font-semibold">{c.value}</p>
+                      <div key={c.label} className="rounded-2xl p-3.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                        <p className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--muted)' }}><c.icon size={12} style={{ color: c.color }} aria-hidden="true" /> {c.label}</p>
+                        <p className="mt-1 text-sm font-semibold">{c.value}</p>
                       </div>
                     ))}
                   </div>
                 </div>
-                <div className="space-y-4 p-4 sm:p-6" style={{ borderTop: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+                <div className="space-y-5 p-5 sm:p-7" style={{ borderTop: '1px solid var(--border)', background: 'var(--surface-2)' }}>
                   <div>
                     <p className="eyebrow">Inspection result</p>
                     <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -396,19 +504,19 @@ function PassportPreviewSection() {
                   <div>
                     <p className="eyebrow">Intended use (generated from batch records)</p>
                     <p className="mt-1.5 text-sm font-semibold">{passport.intendedUse}</p>
-                    <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>Only from stage, curing days, peak temperature, final moisture and inspection result. No nutrient, organic or edible-crop claim.</p>
+                    <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>Only from stage, curing days, peak temperature, final moisture and inspection result. No nutrient, organic or edible-crop claim.</p>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-xl p-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-2xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
                       <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Curing days</p>
-                      <p className="font-heading text-lg font-semibold">{passport.curingDays}</p>
+                      <p className="mt-1 font-heading text-2xl font-semibold">{passport.curingDays}</p>
                     </div>
-                    <div className="rounded-xl p-3" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                    <div className="rounded-2xl p-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
                       <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Peak temperature</p>
-                      <p className="font-heading text-lg font-semibold">{passport.peakTemperature} °C</p>
+                      <p className="mt-1 font-heading text-2xl font-semibold">{passport.peakTemperature} °C</p>
                     </div>
                   </div>
-                  <p className="flex items-start gap-1.5 text-[11px]" style={{ color: 'var(--muted)' }}>
+                  <p className="flex items-start gap-1.5 text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
                     <Lock size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
                     The full passport is public and read-only. It is unguessable, scoped to one batch or bag, and contains no resident names, phone numbers or household IDs.
                   </p>
@@ -427,66 +535,71 @@ function ShopPreviewSection() {
   const { data, loading, error, reload } = useAsync(() => get('/public/shop-preview', { auth: false }), []);
   const listings = data?.listings || [];
   return (
-    <section className="py-14 sm:py-20" aria-labelledby="shop-title" style={{ background: 'var(--surface-2)' }}>
+    <section id="shop" className="scroll-mt-28 px-3 py-6 sm:px-5 sm:py-8" aria-labelledby="shop-title">
       <div className="page-wrap">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <SectionHead eyebrow="Built-in shop" title={<span id="shop-title">Cured compost, sold or shared back — only from approved batches.</span>} intro="Society stores and verified resident sellers list compost from harvested batches that passed operator inspection. Buyers and residents can buy; nobody can buy their own listing." />
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <DemoBadge />
-            <Link to="/login" className="btn btn-primary">Sign in to shop <ArrowRight size={15} aria-hidden="true" /></Link>
+        <div className="rounded-[32px] p-5 sm:p-10 lg:p-14" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <SectionHead eyebrow="Built-in shop" title={<span id="shop-title">Cured compost, sold or shared back — only from approved batches.</span>} intro="Society stores and verified resident sellers list compost from harvested batches that passed operator inspection. Buyers and residents can buy; nobody can buy their own listing." />
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <DemoBadge />
+              <Link to="/login" className="btn btn-primary">Sign in to shop <ArrowRight size={15} aria-hidden="true" /></Link>
+            </div>
           </div>
-        </div>
 
-        {loading ? <div className="mt-8"><Spinner label="Loading sample listings" /></div> : null}
-        {error ? (
-          <div className="card card-pad mt-8 text-center text-sm">
-            <p style={{ color: 'var(--danger)' }}>{errorMessage(error)}</p>
-            <Button variant="secondary" size="sm" className="mt-3" onClick={reload}>Try again</Button>
-          </div>
-        ) : null}
-        {!loading && !error && !listings.length ? (
-          <div className="card card-pad mt-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
-            {data?.demoData === false ? 'Demo mode is off. Sign in and browse the live shop to see current listings.' : 'No sample listings yet. Seed the demo data to preview the shop.'}
-          </div>
-        ) : null}
-        {listings.length ? (
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {listings.map((l, i) => (
-              <Reveal key={l.id} delay={i * 0.07}>
-                <article className="card card-hover flex h-full flex-col overflow-hidden">
-                  <div className="relative h-36" style={{ background: 'linear-gradient(135deg, var(--compost-soft), var(--brand-soft))' }}>
-                    {l.photo ? <img src={l.photo} alt="" className="h-full w-full object-cover" loading="lazy" /> : (
-                      <span className="grid h-full w-full place-items-center" aria-hidden="true">
-                        <Leaf size={34} style={{ color: 'var(--compost)', opacity: 0.75 }} />
-                      </span>
-                    )}
-                    <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
-                      <Badge tone="brand">{l.maturityLabel}</Badge>
-                      <DemoBadge />
+          {loading ? <div className="mt-8"><Spinner label="Loading sample listings" /></div> : null}
+          {error ? (
+            <div className="card card-pad mt-8 text-center text-sm">
+              <p style={{ color: 'var(--danger)' }}>{errorMessage(error)}</p>
+              <Button variant="secondary" size="sm" className="mt-3" onClick={reload}>Try again</Button>
+            </div>
+          ) : null}
+          {!loading && !error && !listings.length ? (
+            <div className="card card-pad mt-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+              {data?.demoData === false ? 'Demo mode is off. Sign in and browse the live shop to see current listings.' : 'No sample listings yet. Seed the demo data to preview the shop.'}
+            </div>
+          ) : null}
+          {listings.length ? (
+            <div className="mt-9 grid gap-5 md:grid-cols-3">
+              {listings.map((l, i) => (
+                <Reveal key={l.id} delay={i * 0.08}>
+                  <article className="card card-hover flex h-full flex-col overflow-hidden" style={{ borderRadius: 26 }}>
+                    <div className="relative h-40" style={{ background: 'linear-gradient(135deg, var(--compost-soft), var(--brand-soft) 65%, var(--accent-soft))' }}>
+                      <div className="grid-bg absolute inset-0 opacity-60" aria-hidden="true" />
+                      {l.photo ? <img src={l.photo} alt="" className="relative h-full w-full object-cover" loading="lazy" /> : (
+                        <span className="relative grid h-full w-full place-items-center" aria-hidden="true">
+                          <span className="grid h-20 w-20 place-items-center rounded-full" style={{ background: 'color-mix(in srgb, var(--surface) 70%, transparent)', color: 'var(--compost)' }}>
+                            <Leaf size={36} />
+                          </span>
+                        </span>
+                      )}
+                      <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                        <Badge tone="brand">{l.maturityLabel}</Badge>
+                        <DemoBadge />
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-1 flex-col p-4">
-                    <h3 className="font-heading text-base font-semibold leading-snug">{l.title}</h3>
-                    <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>{l.sellerName} · {l.society?.name}</p>
-                    <p className="mt-2 text-xs" style={{ color: 'var(--text-2)' }}>{l.qualitySummary}</p>
-                    <div className="mt-3 flex items-end justify-between gap-2">
-                      <p className="font-heading text-xl font-semibold leading-none">{money(l.pricePerKg)}<span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>/kg</span></p>
-                      <Badge tone="lime">{l.qualityScore}/100 quality</Badge>
+                    <div className="flex flex-1 flex-col p-5">
+                      <h3 className="font-heading text-base font-semibold leading-snug">{l.title}</h3>
+                      <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>{l.sellerName} · {l.society?.name}</p>
+                      <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--text-2)' }}>{l.qualitySummary}</p>
+                      <div className="mt-4 flex items-end justify-between gap-2">
+                        <p className="font-heading text-2xl font-semibold leading-none">{money(l.pricePerKg)}<span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>/kg</span></p>
+                        <Badge tone="lime">{l.qualityScore}/100 quality</Badge>
+                      </div>
+                      <p className="mt-2 text-xs" style={{ color: 'var(--muted)' }}>{kg(l.availableKg)} available · batch {l.batchId}</p>
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3.5 text-xs" style={{ borderColor: 'var(--border)' }}>
+                        {l.sellerRating?.count > 0 ? <Stars value={l.sellerRating.avg} count={l.sellerRating.count} size={12} /> : <span style={{ color: 'var(--muted)' }}>No reviews yet</span>}
+                        <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--brand)' }}><ShieldCheck size={13} aria-hidden="true" /> Passport attached</span>
+                      </div>
                     </div>
-                    <p className="mt-2 text-xs" style={{ color: 'var(--muted)' }}>{kg(l.availableKg)} available · batch {l.batchId}</p>
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3 text-xs" style={{ borderColor: 'var(--border)' }}>
-                      {l.sellerRating?.count > 0 ? <Stars value={l.sellerRating.avg} count={l.sellerRating.count} size={12} /> : <span style={{ color: 'var(--muted)' }}>No reviews yet</span>}
-                      <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--brand)' }}><ShieldCheck size={13} aria-hidden="true" /> Passport attached</span>
-                    </div>
-                  </div>
-                </article>
-              </Reveal>
-            ))}
-          </div>
-        ) : null}
-        <p className="mt-5 text-xs" style={{ color: 'var(--muted)' }}>
-          Sample listings are seeded Demo data. Live prices, stock and totals are calculated on the server. Payment is cash on delivery; no real money is taken.
-        </p>
+                  </article>
+                </Reveal>
+              ))}
+            </div>
+          ) : null}
+          <p className="mt-6 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+            Sample listings are seeded Demo data. Live prices, stock and totals are calculated on the server. Payment is cash on delivery; no real money is taken.
+          </p>
+        </div>
       </div>
     </section>
   );
@@ -496,57 +609,66 @@ function ShopPreviewSection() {
 function ImpactSection() {
   const { data, loading, error, reload } = useAsync(() => get('/public/impact', { auth: false }), []);
   return (
-    <section className="py-14 sm:py-20" aria-labelledby="impact-title" style={{ background: 'var(--surface-2)' }}>
+    <section className="px-3 py-6 sm:px-5 sm:py-8" aria-labelledby="impact-title">
       <div className="page-wrap">
-        <SectionHead eyebrow="Impact" title={<span id="impact-title">What the platform reports — and what it refuses to invent.</span>} intro="Impact numbers are shown only when they come from a real, physical unit. Demo and simulated telemetry is never presented as real impact. Environmental figures such as avoided CO₂e are always model-based estimates." />
-        <Reveal className="mt-8">
-          <div className="card card-pad sm:p-6">
-            {loading ? <Spinner label="Checking for real unit data" /> : null}
-            {error ? (
-              <div className="text-center text-sm">
-                <p style={{ color: 'var(--danger)' }}>{errorMessage(error)}</p>
-                <Button variant="secondary" size="sm" className="mt-3" onClick={reload}>Try again</Button>
-              </div>
-            ) : null}
-            {data && !data.hasRealUnitData ? (
-              <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr] lg:items-center">
-                <div>
-                  <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>
-                    <ShieldCheck size={14} aria-hidden="true" /> Honest by default
-                  </span>
-                  <h3 className="mt-3 font-heading text-xl font-semibold">No real unit data yet</h3>
-                  <p className="mt-2 text-sm" style={{ color: 'var(--text-2)' }}>
-                    {data.message || 'Impact numbers will appear only after a physical bin sends sensor readings.'} The demo society runs on simulated telemetry, so its totals stay inside the signed-in dashboards and are labelled Demo data there.
-                  </p>
+        <div className="rounded-[32px] p-5 sm:p-10 lg:p-14" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <SectionHead eyebrow="Impact" title={<span id="impact-title">What the platform reports — and what it refuses to invent.</span>} intro="Impact numbers are shown only when they come from a real, physical unit. Demo and simulated telemetry is never presented as real impact. Environmental figures such as avoided CO₂e are always model-based estimates." />
+          <Reveal className="mt-9">
+            <div className="card card-pad sm:p-7" style={{ borderRadius: 26 }}>
+              {loading ? <Spinner label="Checking for real unit data" /> : null}
+              {error ? (
+                <div className="text-center text-sm">
+                  <p style={{ color: 'var(--danger)' }}>{errorMessage(error)}</p>
+                  <Button variant="secondary" size="sm" className="mt-3" onClick={reload}>Try again</Button>
                 </div>
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {(data.fields || []).map((f) => (
-                    <li key={f} className="card-soft flex items-center justify-between gap-2 px-3 py-2.5 text-xs">
-                      <span className="font-medium">{f}</span>
-                      <span className="badge badge-outline">Awaiting real unit</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {data?.hasRealUnitData ? (
-              <div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  <div className="card-soft p-4"><p className="stat-label">Waste processed</p><p className="stat-value mt-1">{kg(data.processedKg, 1)}</p></div>
-                  <div className="card-soft p-4"><p className="stat-label">Compost produced</p><p className="stat-value mt-1">{kg(data.producedKg, 1)}</p></div>
-                  <div className="card-soft p-4"><p className="stat-label">Compost reused</p><p className="stat-value mt-1">{kg(data.reusedKg, 1)}</p></div>
-                  <div className="card-soft p-4"><p className="stat-label">Compost sold</p><p className="stat-value mt-1">{kg(data.soldKg, 1)}</p></div>
-                  <div className="card-soft p-4">
-                    <p className="flex flex-wrap items-center gap-1.5 stat-label">Estimated CO₂e avoided <EstimateBadge /></p>
-                    <p className="stat-value mt-1">{kg(data.co2Avoided?.kg, 1)}</p>
-                    <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>{(data.co2Avoided?.reasons || [])[0] || `Model factor ${data.co2Avoided?.factor} kg CO₂e per kg of recorded wet waste.`}</p>
+              ) : null}
+              {data && !data.hasRealUnitData ? (
+                <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+                  <div>
+                    <span className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold" style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>
+                      <ShieldCheck size={14} aria-hidden="true" /> Honest by default
+                    </span>
+                    <h3 className="mt-4 font-heading text-2xl font-semibold">No real unit data yet</h3>
+                    <p className="mt-2.5 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>
+                      {data.message || 'Impact numbers will appear only after a physical bin sends sensor readings.'} The demo society runs on simulated telemetry, so its totals stay inside the signed-in dashboards and are labelled Demo data there.
+                    </p>
                   </div>
+                  <ul className="grid gap-2.5 sm:grid-cols-2">
+                    {(data.fields || []).map((f) => (
+                      <li key={f} className="flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                        <span className="font-semibold">{f}</span>
+                        <span className="badge badge-outline">Awaiting real unit</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <p className="mt-3 text-xs" style={{ color: 'var(--muted)' }}>Based only on batches with hardware sensor readings.</p>
-              </div>
-            ) : null}
-          </div>
-        </Reveal>
+              ) : null}
+              {data?.hasRealUnitData ? (
+                <div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    {[
+                      { label: 'Waste processed', value: kg(data.processedKg, 1) },
+                      { label: 'Compost produced', value: kg(data.producedKg, 1) },
+                      { label: 'Compost reused', value: kg(data.reusedKg, 1) },
+                      { label: 'Compost sold', value: kg(data.soldKg, 1) },
+                    ].map((s) => (
+                      <div key={s.label} className="rounded-2xl p-4" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                        <p className="stat-label">{s.label}</p>
+                        <p className="stat-value mt-2">{s.value}</p>
+                      </div>
+                    ))}
+                    <div className="rounded-2xl p-4" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                      <p className="flex flex-wrap items-center gap-1.5 stat-label">Estimated CO₂e avoided <EstimateBadge /></p>
+                      <p className="stat-value mt-2">{kg(data.co2Avoided?.kg, 1)}</p>
+                      <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>{(data.co2Avoided?.reasons || [])[0] || `Model factor ${data.co2Avoided?.factor} kg CO₂e per kg of recorded wet waste.`}</p>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs" style={{ color: 'var(--muted)' }}>Based only on batches with hardware sensor readings.</p>
+                </div>
+              ) : null}
+            </div>
+          </Reveal>
+        </div>
       </div>
     </section>
   );
@@ -575,41 +697,58 @@ const FAQS = [
 function FaqSection() {
   const [open, setOpen] = useState(0);
   return (
-    <section className="py-14 sm:py-20" aria-labelledby="faq-title">
-      <div className="page-wrap grid gap-8 lg:grid-cols-[0.85fr_1.4fr]">
-        <SectionHead eyebrow="FAQ" title={<span id="faq-title">Questions people ask before they trust a bin.</span>} intro="Short, direct answers about safety, quality, selling and privacy." />
-        <div className="space-y-2.5">
+    <section id="faq" className="scroll-mt-28 px-3 py-10 sm:px-5 sm:py-14" aria-labelledby="faq-title">
+      <div className="page-wrap grid gap-9 lg:grid-cols-[0.85fr_1.4fr] lg:gap-14">
+        <div>
+          <SectionHead eyebrow="FAQ" title={<span id="faq-title">Questions people ask before they trust a bin.</span>} intro="Short, direct answers about safety, quality, selling and privacy." />
+        </div>
+        <div className="space-y-3">
           {FAQS.map((f, i) => {
             const isOpen = open === i;
             return (
-              <div key={f.q} className="card overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setOpen(isOpen ? -1 : i)}
-                  aria-expanded={isOpen}
-                  aria-controls={`faq-panel-${i}`}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left text-sm font-semibold sm:px-5"
+              <Reveal key={f.q} delay={i * 0.05}>
+                <div
+                  className="card overflow-hidden transition-colors duration-200"
+                  style={{ borderRadius: 22, borderColor: isOpen ? 'var(--brand)' : 'var(--border)', background: 'var(--surface)' }}
                 >
-                  <span>{f.q}</span>
-                  <motion.span animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.18 }} className="shrink-0" aria-hidden="true">
-                    <ChevronDown size={18} style={{ color: 'var(--muted)' }} />
-                  </motion.span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen ? (
-                    <motion.div
-                      id={`faq-panel-${i}`}
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.22, ease: 'easeOut' }}
-                      className="overflow-hidden"
+                  <button
+                    type="button"
+                    onClick={() => setOpen(isOpen ? -1 : i)}
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${i}`}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4.5 text-left text-sm font-semibold sm:px-6"
+                    style={{ paddingTop: 18, paddingBottom: 18 }}
+                  >
+                    <span className="flex items-start gap-3">
+                      <span className="mt-0.5 font-heading text-xs font-bold" style={{ color: 'var(--brand)' }}>0{i + 1}</span>
+                      <span>{f.q}</span>
+                    </span>
+                    <motion.span
+                      animate={{ rotate: isOpen ? 180 : 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+                      style={{ background: isOpen ? 'var(--brand)' : 'var(--surface-2)', color: isOpen ? 'var(--brand-contrast)' : 'var(--muted)' }}
+                      aria-hidden="true"
                     >
-                      <p className="px-4 pb-4 text-sm leading-relaxed sm:px-5" style={{ color: 'var(--text-2)' }}>{f.a}</p>
-                    </motion.div>
-                  ) : null}
-                </AnimatePresence>
-              </div>
+                      <ChevronDown size={16} />
+                    </motion.span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen ? (
+                      <motion.div
+                        id={`faq-panel-${i}`}
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <p className="px-5 pb-5 text-sm leading-relaxed sm:px-6 sm:pl-[3.1rem]" style={{ color: 'var(--text-2)' }}>{f.a}</p>
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
+              </Reveal>
             );
           })}
         </div>
@@ -622,6 +761,7 @@ function FaqSection() {
 export function LandingPage() {
   const { theme, toggleTheme, publicConfig } = useApp();
   useDocumentTitle('');
+  const reduce = useReducedMotion();
 
   const steps = [
     { icon: Scale, title: 'Deposit', text: 'A resident starts a deposit on their phone. The server opens a short-lived session for that bin; no lid reader is needed.' },
@@ -642,158 +782,220 @@ export function LandingPage() {
   ];
 
   const roles = [
-    { icon: Users, title: 'Resident', text: 'Track total kg and monthly deposits, see segregation tips, follow share-back allocation, start a deposit, and buy or list compost.', tone: 'var(--brand)' },
-    { icon: SlidersHorizontal, title: 'Processing Operator', text: 'Watch temperature, moisture and weight; act on alerts and recommendations; stir, spray and log dry material; inspect, harvest and pack.', tone: 'var(--compost)' },
-    { icon: Store, title: 'Society Administrator', text: 'See units, inventory, orders and impact; add residents; set share-back; publish store listings, log reuse and approve resident listings.', tone: 'var(--brand)' },
-    { icon: Truck, title: 'Buyer', text: 'Browse cured compost with quality and passport details, manage a cart and delivery addresses, track orders, reorder and review.', tone: 'var(--info)' },
-    { icon: ShieldCheck, title: 'Platform Administrator', text: 'Manage societies, register ESP32 units and rotate device keys, moderate listings, orders and reviews, and configure thresholds with an audit trail.', tone: 'var(--warn)' },
+    { icon: Users, title: 'Resident', text: 'Track total kg and monthly deposits, see segregation tips, follow share-back allocation, start a deposit, and buy or list compost.', tone: 'var(--brand)', soft: 'var(--brand-soft)' },
+    { icon: SlidersHorizontal, title: 'Processing Operator', text: 'Watch temperature, moisture and weight; act on alerts and recommendations; stir, spray and log dry material; inspect, harvest and pack.', tone: 'var(--compost)', soft: 'var(--compost-soft)' },
+    { icon: Store, title: 'Society Administrator', text: 'See units, inventory, orders and impact; add residents; set share-back; publish store listings, log reuse and approve resident listings.', tone: 'var(--brand)', soft: 'var(--brand-soft)' },
+    { icon: Truck, title: 'Buyer', text: 'Browse cured compost with quality and passport details, manage a cart and delivery addresses, track orders, reorder and review.', tone: 'var(--info)', soft: 'var(--info-soft)' },
+    { icon: ShieldCheck, title: 'Platform Administrator', text: 'Manage societies, register ESP32 units and rotate device keys, moderate listings, orders and reviews, and configure thresholds with an audit trail.', tone: 'var(--warn)', soft: 'var(--warn-soft)' },
   ];
 
   return (
     <div className="min-h-screen overflow-x-hidden" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-xl focus:px-4 focus:py-2 focus:text-sm focus:font-semibold" style={{ background: 'var(--brand)', color: 'var(--brand-contrast)' }}>Skip to main content</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-full focus:px-4 focus:py-2 focus:text-sm focus:font-semibold" style={{ background: 'var(--brand)', color: 'var(--brand-contrast)' }}>Skip to main content</a>
       <LandingNav theme={theme} toggleTheme={toggleTheme} />
 
       <main id="main">
-        {/* 2. Hero */}
-        <section className="landing-hero relative overflow-hidden pb-14 pt-28 sm:pb-20 sm:pt-32">
-          <div className="grid-bg pointer-events-none absolute inset-0 opacity-70" aria-hidden="true" />
-          <div className="page-wrap relative grid items-center gap-10 lg:grid-cols-[1.08fr_0.92fr]">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="badge badge-brand"><Recycle size={12} aria-hidden="true" /> Smart-bin composting for housing societies</span>
-                {publicConfig.demoMode ? <span className="badge badge-lime">Demo mode</span> : null}
+        {/* Hero */}
+        <section className="relative px-3 pt-3 sm:px-5 sm:pt-4" aria-labelledby="hero-title">
+          <div className="hero-shell relative overflow-hidden rounded-[30px] sm:rounded-[42px]">
+            <div className="grid-bg-dark hero-rings pointer-events-none absolute inset-0 opacity-80" aria-hidden="true" />
+            <div className="pointer-events-none absolute -left-24 top-1/3 h-80 w-80 rounded-full opacity-30 blur-3xl" style={{ background: '#2f9a5f' }} aria-hidden="true" />
+            <div className="pointer-events-none absolute -right-20 -top-24 h-96 w-96 rounded-full opacity-25 blur-3xl" style={{ background: '#a9e53f' }} aria-hidden="true" />
+
+            <div className="page-wrap relative grid items-center gap-12 pb-20 pt-28 sm:pt-32 lg:grid-cols-[1.06fr_0.94fr] lg:gap-10 lg:pb-28 lg:pt-40">
+              <div className="max-w-2xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-wide" style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)', color: 'var(--on-ink-soft)' }}>
+                    <Recycle size={13} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Smart-bin composting for housing societies
+                  </span>
+                  {publicConfig.demoMode ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold" style={{ background: 'rgba(169,229,63,0.16)', color: '#d8f9a0', border: '1px solid rgba(169,229,63,0.32)' }}>
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} /> Demo mode
+                    </span>
+                  ) : null}
+                </div>
+
+                <motion.h1
+                  id="hero-title"
+                  className="mt-6 font-heading text-[2.15rem] font-semibold leading-[1.04] tracking-[-0.03em] text-white sm:text-[3.2rem] lg:text-[3.7rem] xl:text-[4.15rem]"
+                  initial={reduce ? false : { opacity: 0, y: 26 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  Turn everyday wet waste into <span className="text-gradient-lime">traced, trusted compost</span> — right inside your society.
+                </motion.h1>
+
+                <motion.p
+                  className="mt-6 max-w-xl text-base leading-relaxed sm:text-lg"
+                  style={{ color: 'var(--on-ink-soft)' }}
+                  initial={reduce ? false : { opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  CompostIQ weighs and records every deposit, watches the bin’s temperature and moisture, guides the operator’s next action, and carries each batch through inspection, harvest, a QR passport and a built-in shop.
+                </motion.p>
+
+                <motion.div
+                  className="mt-8 flex flex-wrap items-center gap-3"
+                  initial={reduce ? false : { opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <Link to="/register" className="btn btn-lime btn-lg btn-sheen">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
+                  <button type="button" onClick={() => scrollToId('how-it-works')} className="btn btn-on-dark btn-lg">
+                    See how it works <ArrowDown size={17} aria-hidden="true" />
+                  </button>
+                </motion.div>
+
+                <motion.ul
+                  className="mt-8 grid gap-x-6 gap-y-2.5 text-[13px] sm:grid-cols-2"
+                  style={{ color: 'var(--on-ink-soft)' }}
+                  initial={reduce ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.6, delay: 0.32 }}
+                >
+                  {['No lid reader needed', 'Operator-approved before sale', 'Every estimate shows its reason', 'Role-based access on the server'].map((t) => (
+                    <li key={t} className="inline-flex items-center gap-2"><CheckCircle2 size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" /> {t}</li>
+                  ))}
+                </motion.ul>
               </div>
-              <h1 className="mt-4 font-heading text-3xl font-semibold leading-[1.1] sm:text-5xl lg:text-[3.4rem]">
-                Turn everyday wet waste into <span style={{ color: 'var(--brand)' }}>traced, trusted compost</span> — right inside your society.
-              </h1>
-              <p className="mt-5 max-w-xl text-base leading-relaxed sm:text-lg" style={{ color: 'var(--text-2)' }}>
-                CompostIQ weighs and records every deposit, watches the bin’s temperature and moisture, guides the operator’s next action, and carries each batch through inspection, harvest, a QR passport and a built-in shop.
-              </p>
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Link to="/register" className="btn btn-primary btn-lg">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
-                <button type="button" onClick={() => scrollToId('how-it-works')} className="btn btn-secondary btn-lg">See how it works</button>
-              </div>
-              <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs" style={{ color: 'var(--text-2)' }}>
-                {['No lid reader needed', 'Operator-approved before sale', 'Every estimate shows its reason', 'Role-based access on the server'].map((t) => (
-                  <li key={t} className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} style={{ color: 'var(--brand)' }} aria-hidden="true" /> {t}</li>
-                ))}
-              </ul>
+
+              <HeroBin />
             </div>
-            <HeroBin />
+
+            <div className="pointer-events-none absolute inset-x-0 bottom-5 hidden justify-center lg:flex" aria-hidden="true">
+              <motion.button
+                type="button"
+                tabIndex={-1}
+                onClick={() => scrollToId('how-it-works')}
+                className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em]"
+                style={{ color: 'var(--on-ink-muted)', border: '1px solid rgba(255,255,255,0.14)', background: 'rgba(255,255,255,0.04)' }}
+                animate={reduce ? undefined : { y: [0, 4, 0] }}
+                transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+              >
+                Scroll to explore <ChevronDown size={13} />
+              </motion.button>
+            </div>
           </div>
         </section>
 
-        {/* 3. Problem */}
-        <section className="py-14 sm:py-20" aria-labelledby="problem-title">
-          <div className="page-wrap grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:items-center">
+        {/* Problem */}
+        <section className="px-3 py-12 sm:px-5 sm:py-20" aria-labelledby="problem-title">
+          <div className="page-wrap grid gap-10 lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-14">
             <Reveal>
-              <p className="eyebrow">The problem</p>
-              <h2 id="problem-title" className="mt-2 font-heading text-2xl font-semibold sm:text-3xl lg:text-[2.15rem]">Wet waste is heavy, messy and mostly sent away — and compost quality is hard to trust.</h2>
-              <div className="prose-landing mt-4 space-y-3 text-sm leading-relaxed sm:text-base">
+              <SectionHead eyebrow="The problem" title={<span id="problem-title">Wet waste is heavy, messy and mostly sent away — and compost quality is hard to trust.</span>} />
+              <div className="prose-landing mt-5 space-y-3.5 text-sm leading-relaxed sm:text-base">
                 <p>When kitchen and garden wet waste leaves a society as mixed garbage, it adds weight and moisture to transport and is rarely recovered as a useful product. Composting on site keeps that material close to where it was generated, so the society can turn it into something its own gardens and neighbours can use.</p>
                 <p>But a bin that simply sits and rots is not enough. Compost needs air and the right moisture, and it needs to be turned on a schedule. A batch harvested too early, too wet, or contaminated with plastic or glass is not something anyone should buy or spread.</p>
                 <p>That is why quality is usually not trusted: buyers cannot see how a batch was handled, residents cannot see what happened to their deposits, and operators have no record to stand behind. CompostIQ answers each of those with recorded data, explainable estimates and a public passport — not marketing claims.</p>
               </div>
             </Reveal>
             <Reveal delay={0.08}>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 {[
-                  { icon: Trash2, title: 'Wet waste leaves as mixed garbage', text: 'Heavy, wet material is trucked away instead of being recovered on site.' },
-                  { icon: Leaf, title: 'On-site composting needs attention', text: 'Aeration, moisture and time decide whether a batch becomes usable compost.' },
-                  { icon: Droplets, title: 'Too wet or too dry stalls the process', text: 'Dry piles stop breaking down; soggy piles turn anaerobic and smell.' },
-                  { icon: ShieldCheck, title: 'Quality without records is a guess', text: 'Buyers and residents cannot verify curing time, temperature or contamination.' },
-                ].map((c) => (
-                  <div key={c.title} className="card card-pad">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl" style={{ background: 'var(--compost-soft)', color: 'var(--compost)' }}><c.icon size={19} aria-hidden="true" /></span>
-                    <h3 className="mt-3 font-heading text-sm font-semibold">{c.title}</h3>
-                    <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>{c.text}</p>
-                  </div>
+                  { icon: Trash2, title: 'Wet waste leaves as mixed garbage', text: 'Heavy, wet material is trucked away instead of being recovered on site.', bg: 'var(--danger-soft)', fg: 'var(--danger)' },
+                  { icon: Leaf, title: 'On-site composting needs attention', text: 'Aeration, moisture and time decide whether a batch becomes usable compost.', bg: 'var(--brand-soft)', fg: 'var(--brand)' },
+                  { icon: Droplets, title: 'Too wet or too dry stalls the process', text: 'Dry piles stop breaking down; soggy piles turn anaerobic and smell.', bg: 'var(--info-soft)', fg: 'var(--info)' },
+                  { icon: ShieldCheck, title: 'Quality without records is a guess', text: 'Buyers and residents cannot verify curing time, temperature or contamination.', bg: 'var(--compost-soft)', fg: 'var(--compost)' },
+                ].map((c, i) => (
+                  <article key={c.title} className="card card-hover p-5 sm:p-6" style={{ borderRadius: 26, animationDelay: `${i * 60}ms` }}>
+                    <span className="grid h-12 w-12 place-items-center rounded-2xl" style={{ background: c.bg, color: c.fg }}><c.icon size={21} aria-hidden="true" /></span>
+                    <h3 className="mt-4 font-heading text-[15px] font-semibold leading-snug">{c.title}</h3>
+                    <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>{c.text}</p>
+                  </article>
                 ))}
               </div>
             </Reveal>
           </div>
         </section>
 
-        {/* 4. How it works */}
-        <section id="how-it-works" className="scroll-mt-20 py-14 sm:py-20" aria-labelledby="how-title" style={{ background: 'var(--surface-2)' }}>
+        {/* How it works */}
+        <section id="how-it-works" className="scroll-mt-28 px-3 py-4 sm:px-5 sm:py-8" aria-labelledby="how-title">
           <div className="page-wrap">
-            <SectionHead center eyebrow="How it works" title={<span id="how-title">Five steps from the kitchen bucket to a bag with a passport.</span>} intro="Each step records something real: a weight, a reading, an inspection decision or a packed bag." />
-            <ol className="relative mx-auto mt-10 max-w-3xl">
-              <span className="absolute left-[19px] top-2 hidden h-[calc(100%-1rem)] w-0.5 sm:block" style={{ background: 'var(--border-strong)' }} aria-hidden="true" />
-              {steps.map((s, i) => (
-                <li key={s.title} className="relative pb-5 last:pb-0">
-                  <Reveal delay={0.04 * i} className="card card-pad flex gap-4 sm:ml-12">
-                    <span className="absolute left-0 top-4 hidden h-10 w-10 place-items-center rounded-full text-xs font-bold sm:grid" style={{ background: 'var(--brand)', color: 'var(--brand-contrast)' }} aria-hidden="true">{i + 1}</span>
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}><s.icon size={19} aria-hidden="true" /></span>
-                    <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-2 font-heading text-base font-semibold">
-                        <span className="sm:hidden badge badge-brand">Step {i + 1}</span>
-                        {s.title}
-                      </p>
-                      <p className="mt-1 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>{s.text}</p>
-                    </div>
-                  </Reveal>
-                </li>
-              ))}
-            </ol>
+            <div className="rounded-[32px] p-5 py-10 sm:p-10 sm:py-14 lg:p-16" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+              <SectionHead center eyebrow="How it works" title={<span id="how-title">Five steps from the kitchen bucket to a bag with a passport.</span>} intro="Each step records something real: a weight, a reading, an inspection decision or a packed bag." />
+              <ol className="relative mx-auto mt-12 max-w-3xl">
+                <span className="absolute left-[23px] top-4 hidden h-[calc(100%-4rem)] w-0.5 sm:block" style={{ background: 'linear-gradient(180deg, var(--brand), var(--accent), var(--border-strong))' }} aria-hidden="true" />
+                {steps.map((s, i) => (
+                  <li key={s.title} className="relative pb-5 last:pb-0">
+                    <Reveal delay={0.05 * i} className="sm:pl-16">
+                      <span className="absolute left-0 top-4 hidden h-12 w-12 place-items-center rounded-full font-heading text-sm font-bold sm:grid" style={{ background: 'linear-gradient(135deg, var(--brand), var(--brand-strong))', color: 'var(--brand-contrast)', boxShadow: '0 0 0 5px var(--surface-2), 0 14px 24px -12px var(--brand)' }} aria-hidden="true">{i + 1}</span>
+                      <div className="card card-hover flex gap-4 p-5 sm:p-6" style={{ borderRadius: 26 }}>
+                        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}><s.icon size={21} aria-hidden="true" /></span>
+                        <div className="min-w-0">
+                          <p className="flex flex-wrap items-center gap-2 font-heading text-base font-semibold sm:text-lg">
+                            <span className="badge badge-brand sm:hidden">Step {i + 1}</span>
+                            {s.title}
+                          </p>
+                          <p className="mt-1.5 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>{s.text}</p>
+                        </div>
+                      </div>
+                    </Reveal>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
         </section>
 
-        {/* 5. Features */}
-        <section id="features" className="scroll-mt-20 py-14 sm:py-20" aria-labelledby="features-title">
+        {/* Features */}
+        <section id="features" className="scroll-mt-28 px-3 py-12 sm:px-5 sm:py-20" aria-labelledby="features-title">
           <div className="page-wrap">
             <SectionHead center eyebrow="Features" title={<span id="features-title">Everything a society needs to compost and sell with confidence.</span>} intro="Built around recorded data, safe actuators and clear separation between what is measured and what is estimated." />
-            <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-11 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {features.map((f, i) => (
-                <Reveal key={f.title} delay={(i % 3) * 0.06}>
-                  <article className="card card-hover h-full p-5">
-                    <span className="grid h-11 w-11 place-items-center rounded-2xl" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}><f.icon size={20} aria-hidden="true" /></span>
-                    <h3 className="mt-4 font-heading text-base font-semibold">{f.title}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>{f.text}</p>
+                <Reveal key={f.title} delay={(i % 3) * 0.06} className="h-full">
+                  <article className="card card-hover group h-full p-6" style={{ borderRadius: 26 }}>
+                    <span className="grid h-12 w-12 place-items-center rounded-2xl transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}><f.icon size={22} aria-hidden="true" /></span>
+                    <h3 className="mt-5 font-heading text-[17px] font-semibold">{f.title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>{f.text}</p>
                   </article>
                 </Reveal>
               ))}
-              <Reveal delay={0.06}>
-                <article className="card h-full p-5" style={{ background: 'var(--brand)', borderColor: 'var(--brand)' }}>
-                  <span className="grid h-11 w-11 place-items-center rounded-2xl" style={{ background: 'rgba(255,255,255,0.14)', color: '#d8f9a0' }}><Sparkles size={20} aria-hidden="true" /></span>
-                  <h3 className="mt-4 font-heading text-base font-semibold" style={{ color: 'var(--brand-contrast)' }}>Estimates you can inspect</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed" style={{ color: 'color-mix(in srgb, var(--brand-contrast) 86%, transparent)' }}>
-                    Maturity, output, share-back, suggested price and CO₂e avoided are clearly badged as estimates, each with its reasons and the readings or records behind it. Measured values never hide behind an estimate.
-                  </p>
+              <Reveal delay={0.06} className="h-full">
+                <article className="panel-dark relative h-full overflow-hidden rounded-[26px] p-6">
+                  <div className="grid-bg-dark absolute inset-0 opacity-60" aria-hidden="true" />
+                  <div className="relative">
+                    <span className="grid h-12 w-12 place-items-center rounded-2xl" style={{ background: 'rgba(169,229,63,0.16)', color: 'var(--accent)' }}><Sparkles size={22} aria-hidden="true" /></span>
+                    <h3 className="mt-5 font-heading text-[17px] font-semibold text-white">Estimates you can inspect</h3>
+                    <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--on-ink-soft)' }}>
+                      Maturity, output, share-back, suggested price and CO₂e avoided are clearly badged as estimates, each with its reasons and the readings or records behind it. Measured values never hide behind an estimate.
+                    </p>
+                  </div>
                 </article>
               </Reveal>
             </div>
           </div>
         </section>
 
-        {/* 6. Passport preview */}
+        {/* Passport preview */}
         <PassportPreviewSection />
 
-        {/* 7. Shop preview */}
+        {/* Shop preview */}
         <ShopPreviewSection />
 
-        {/* 8. Who it is for */}
-        <section id="roles" className="scroll-mt-20 py-14 sm:py-20" aria-labelledby="roles-title">
+        {/* Who it is for */}
+        <section id="roles" className="scroll-mt-28 px-3 py-12 sm:px-5 sm:py-20" aria-labelledby="roles-title">
           <div className="page-wrap">
             <SectionHead center eyebrow="Who it is for" title={<span id="roles-title">Five roles, five focused dashboards.</span>} intro="Each role sees only its own tabs. Notifications, cart, account and privacy sit in the top bar; sub-views are switches inside a page." />
-            <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-11 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {roles.map((r, i) => (
-                <Reveal key={r.title} delay={(i % 3) * 0.06}>
-                  <article className="card card-hover h-full p-5">
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-11 w-11 place-items-center rounded-2xl" style={{ background: 'var(--surface-2)', color: r.tone }}><r.icon size={20} aria-hidden="true" /></span>
-                      <h3 className="font-heading text-base font-semibold">{r.title}</h3>
+                <Reveal key={r.title} delay={(i % 3) * 0.06} className="h-full">
+                  <article className="card card-hover group h-full p-6" style={{ borderRadius: 26 }}>
+                    <div className="flex items-center gap-3.5">
+                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl transition-transform duration-300 group-hover:scale-110" style={{ background: r.soft, color: r.tone }}><r.icon size={22} aria-hidden="true" /></span>
+                      <h3 className="font-heading text-[17px] font-semibold">{r.title}</h3>
                     </div>
-                    <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>{r.text}</p>
+                    <p className="mt-3.5 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>{r.text}</p>
                   </article>
                 </Reveal>
               ))}
-              <Reveal delay={0.12}>
-                <article className="card card-pad flex h-full flex-col justify-between gap-4" style={{ background: 'var(--surface-2)' }}>
+              <Reveal delay={0.12} className="h-full">
+                <article className="flex h-full flex-col justify-between gap-5 rounded-[26px] p-6" style={{ background: 'linear-gradient(145deg, var(--brand-soft), var(--accent-soft))', border: '1px solid color-mix(in srgb, var(--brand) 22%, transparent)' }}>
                   <div>
-                    <h3 className="font-heading text-base font-semibold">Try a role in demo mode</h3>
-                    <p className="mt-1.5 text-sm" style={{ color: 'var(--text-2)' }}>When DEMO_MODE is on, the sign-in page offers one-click demo accounts for all five roles. Demo accounts are never available when it is off.</p>
+                    <span className="badge badge-brand">Demo accounts</span>
+                    <h3 className="mt-3 font-heading text-[17px] font-semibold">Try a role in demo mode</h3>
+                    <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>When DEMO_MODE is on, the sign-in page offers one-click demo accounts for all five roles. Demo accounts are never available when it is off.</p>
                   </div>
                   <Link to="/login" className="btn btn-primary w-fit">Open sign in <ArrowRight size={15} aria-hidden="true" /></Link>
                 </article>
@@ -802,27 +1004,31 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 9. Impact */}
+        {/* Impact */}
         <ImpactSection />
 
-        {/* 10. FAQ */}
+        {/* FAQ */}
         <FaqSection />
 
-        {/* 11. Final call to action */}
-        <section className="pb-4 pt-6 sm:pb-10" aria-labelledby="cta-title">
+        {/* Final call to action */}
+        <section className="px-3 pb-10 pt-4 sm:px-5 sm:pb-14" aria-labelledby="cta-title">
           <div className="page-wrap">
             <Reveal>
-              <div className="relative overflow-hidden rounded-[28px] px-6 py-10 text-center sm:px-12 sm:py-14" style={{ background: 'linear-gradient(150deg, #143826 0%, #1f5437 55%, #2c6b45 100%)' }}>
-                <div className="grid-bg absolute inset-0 opacity-40" aria-hidden="true" />
+              <div className="hero-shell relative overflow-hidden rounded-[32px] px-6 py-14 text-center sm:rounded-[40px] sm:px-12 sm:py-20">
+                <div className="grid-bg-dark absolute inset-0 opacity-60" aria-hidden="true" />
+                <div className="pointer-events-none absolute -left-16 -top-20 h-72 w-72 rounded-full opacity-25 blur-3xl" style={{ background: '#a9e53f' }} aria-hidden="true" />
+                <div className="pointer-events-none absolute -bottom-24 -right-10 h-80 w-80 rounded-full opacity-30 blur-3xl" style={{ background: '#2f9a5f' }} aria-hidden="true" />
                 <div className="relative mx-auto max-w-2xl">
-                  <span className="badge" style={{ background: 'rgba(163,230,53,0.16)', color: '#d8f9a0' }}><Leaf size={12} aria-hidden="true" /> Start with your society</span>
-                  <h2 id="cta-title" className="mt-4 font-heading text-2xl font-semibold text-white sm:text-4xl">Give every deposit a record — and every bag a story it can prove.</h2>
-                  <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed sm:text-base" style={{ color: '#d5e8da' }}>
+                  <span className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold" style={{ background: 'rgba(169,229,63,0.16)', color: '#d8f9a0', border: '1px solid rgba(169,229,63,0.3)' }}>
+                    <Leaf size={13} aria-hidden="true" /> Start with your society
+                  </span>
+                  <h2 id="cta-title" className="mt-5 font-heading text-3xl font-semibold leading-[1.08] text-white sm:text-[2.6rem] lg:text-5xl">Give every deposit a record — and every bag a story it can prove.</h2>
+                  <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed sm:text-base" style={{ color: 'var(--on-ink-soft)' }}>
                     Create a Resident or Buyer account, or ask your society office for the join code. Operators and administrators are set up by the society or platform team.
                   </p>
-                  <div className="mt-7 flex flex-wrap justify-center gap-3">
-                    <Link to="/register" className="btn btn-lime btn-lg">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
-                    <Link to="/login" className="btn btn-lg" style={{ background: 'rgba(255,255,255,0.1)', color: '#fff', border: '1px solid rgba(255,255,255,0.25)' }}>Sign in</Link>
+                  <div className="mt-8 flex flex-wrap justify-center gap-3">
+                    <Link to="/register" className="btn btn-lime btn-lg btn-sheen">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
+                    <Link to="/login" className="btn btn-on-dark btn-lg">Sign in</Link>
                   </div>
                 </div>
               </div>
@@ -831,24 +1037,24 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="pb-8 pt-10">
+      <footer className="pb-10 pt-6">
         <div className="page-wrap">
-          <div className="grid gap-8 border-b pb-8 sm:grid-cols-2 lg:grid-cols-4" style={{ borderColor: 'var(--border)' }}>
+          <div className="grid gap-9 border-b pb-9 sm:grid-cols-2 lg:grid-cols-4" style={{ borderColor: 'var(--border)' }}>
             <div>
-              <Logo />
-              <p className="mt-3 max-w-xs text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+              <NavBrand onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
+              <p className="mt-4 max-w-xs text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                 Smart-bin composting and a circular compost marketplace for housing societies. Recorded data first; no invented claims.
               </p>
             </div>
             <div>
-              <p className="eyebrow mb-2">Explore</p>
-              <ul className="space-y-1.5 text-sm">
-                {NAV_LINKS.map((l) => <li key={l.id}><button type="button" onClick={() => scrollToId(l.id)} className="hover:underline" style={{ color: 'var(--text-2)' }}>{l.label}</button></li>)}
+              <p className="eyebrow mb-3">Explore</p>
+              <ul className="space-y-2 text-sm">
+                {NAV_LINKS.map((l) => <li key={l.id}><button type="button" onClick={() => scrollToId(l.id)} className="transition-colors hover:underline" style={{ color: 'var(--text-2)' }}>{l.label}</button></li>)}
               </ul>
             </div>
             <div>
-              <p className="eyebrow mb-2">Contact</p>
-              <ul className="space-y-1.5 text-sm" style={{ color: 'var(--text-2)' }}>
+              <p className="eyebrow mb-3">Contact</p>
+              <ul className="space-y-2 text-sm" style={{ color: 'var(--text-2)' }}>
                 <li>[Society contact name placeholder]</li>
                 <li>[Contact email placeholder]</li>
                 <li>[Contact phone placeholder]</li>
@@ -856,13 +1062,13 @@ export function LandingPage() {
               </ul>
             </div>
             <div>
-              <p className="eyebrow mb-2">Privacy note</p>
+              <p className="eyebrow mb-3">Privacy note</p>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                 Personal data is minimal: accounts use a phone or email to sign in, while deposits and public passports use a pseudonymous household code. Residents can view what is stored and request deletion from the top-bar Privacy panel. Public passports contain no personal data.
               </p>
             </div>
           </div>
-          <div className="flex flex-col gap-2 pt-5 text-[11px] sm:flex-row sm:items-center sm:justify-between" style={{ color: 'var(--muted)' }}>
+          <div className="flex flex-col gap-2 pt-6 text-[11px] sm:flex-row sm:items-center sm:justify-between" style={{ color: 'var(--muted)' }}>
             <p>© {new Date().getFullYear()} CompostIQ · A Quasar 5.0 (PS02 Waste Management) project. Contact and team details are placeholders.</p>
             <p>Estimates are model-based and labelled; no nutrient, organic or edible-crop claim is made. Check the Fertiliser Control Order before any real quality claim.</p>
           </div>

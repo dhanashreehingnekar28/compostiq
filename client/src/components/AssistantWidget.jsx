@@ -187,8 +187,8 @@ export function AssistantWidget({ pageTitle = '' }) {
         aria-expanded={open}
         aria-controls="assistant-panel"
         aria-label={open ? `Close ${meta.label}` : `Open ${meta.label}`}
-        className="fixed bottom-4 right-4 z-[76] inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold transition-transform hover:-translate-y-0.5 sm:bottom-6 sm:right-6"
-        style={{ background: 'var(--brand)', color: 'var(--brand-contrast)', boxShadow: 'var(--shadow)' }}
+        className="pulse-ring fixed bottom-4 right-4 z-[76] inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold text-white shadow-lift transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 sm:bottom-6 sm:right-6"
+        style={{ background: 'linear-gradient(135deg, #1c5a38 0%, #2f8a5a 60%, #2c6b2b 100%)', boxShadow: '0 18px 34px -16px rgba(12, 46, 27, 0.85)' }}
       >
         {open ? <X size={17} aria-hidden="true" /> : <Sparkles size={17} aria-hidden="true" />}
         <span>{open ? 'Close assistant' : 'Ask assistant'}</span>
@@ -201,15 +201,15 @@ export function AssistantWidget({ pageTitle = '' }) {
             role="dialog"
             aria-modal="false"
             aria-labelledby="assistant-title"
-            className="fixed bottom-20 left-3 right-3 z-[78] flex h-[min(620px,calc(100dvh-6.5rem))] flex-col overflow-hidden rounded-3xl sm:bottom-24 sm:left-auto sm:right-6 sm:w-[400px]"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}
-            initial={reduce ? false : { opacity: 0, y: 14, scale: 0.98 }}
+            className="fixed bottom-20 left-3 right-3 z-[78] flex h-[min(620px,calc(100dvh-6.5rem))] flex-col overflow-hidden rounded-[28px] sm:bottom-24 sm:left-auto sm:right-6 sm:w-[400px]"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 30px 70px -24px rgba(0,0,0,0.45), var(--shadow)' }}
+            initial={reduce ? false : { opacity: 0, y: 16, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
-            <header className="flex items-center gap-2.5 px-4 py-3" style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }} aria-hidden="true">
+            <header className="relative flex items-center gap-2.5 px-4 py-3" style={{ borderBottom: '1px solid var(--border)', background: 'linear-gradient(135deg, var(--surface-2) 0%, color-mix(in srgb, var(--brand-soft) 60%, var(--surface-2)) 100%)' }}>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'linear-gradient(135deg, #1f613d, #2f8a5a)', boxShadow: '0 12px 20px -14px rgba(12, 46, 27, 0.85)' }} aria-hidden="true">
                 <Bot size={18} />
               </span>
               <div className="min-w-0 flex-1">
@@ -226,7 +226,13 @@ export function AssistantWidget({ pageTitle = '' }) {
 
             <div ref={listRef} className="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-4" aria-live="polite" aria-relevant="additions text">
               {messages.map((m) => (
-                <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'items-start gap-2'}`}>
+                <motion.div
+                  key={m.id}
+                  initial={reduce ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className={`flex ${m.role === 'user' ? 'justify-end' : 'items-start gap-2'}`}
+                >
                   {m.role === 'assistant' ? (
                     <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }} aria-hidden="true">
                       <Bot size={15} />
@@ -236,13 +242,13 @@ export function AssistantWidget({ pageTitle = '' }) {
                     className={`max-w-[86%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${m.role === 'user' ? 'rounded-br-md' : 'rounded-tl-md'}`}
                     style={
                       m.role === 'user'
-                        ? { background: 'var(--brand)', color: 'var(--brand-contrast)' }
+                        ? { background: 'linear-gradient(135deg, var(--brand), #2f8a5a)', color: 'var(--brand-contrast)', boxShadow: '0 10px 18px -14px var(--brand)' }
                         : { background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }
                     }
                   >
                     {m.content}
                   </div>
-                </div>
+                </motion.div>
               ))}
 
               {messages.length <= 1 && !error ? (
@@ -255,7 +261,7 @@ export function AssistantWidget({ pageTitle = '' }) {
                         type="button"
                         onClick={() => send(p)}
                         disabled={sending || unavailable}
-                        className="rounded-full px-3 py-1.5 text-left text-xs font-medium transition-colors disabled:opacity-50"
+                        className="rounded-full px-3 py-1.5 text-left text-xs font-medium transition-all duration-200 hover:-translate-y-0.5 hover:!border-[var(--brand)] hover:!text-[var(--brand)] disabled:opacity-50"
                         style={{ border: '1px solid var(--border-strong)', background: 'var(--surface)', color: 'var(--text-2)' }}
                       >
                         {p}

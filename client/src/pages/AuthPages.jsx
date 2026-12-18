@@ -23,48 +23,77 @@ function BrandPanel() {
     { icon: ShieldCheck, label: 'Operator-approved harvest' },
   ];
   return (
-    <div className="relative hidden overflow-hidden lg:flex lg:w-[46%] xl:w-1/2" style={{ background: 'linear-gradient(160deg, #143826 0%, #1f5437 48%, #2c6b45 100%)' }}>
-      <div className="grid-bg absolute inset-0 opacity-[0.5]" aria-hidden="true" />
-      <div className="absolute -left-24 top-16 h-80 w-80 rounded-full opacity-25 blur-3xl" style={{ background: '#a3e635' }} aria-hidden="true" />
-      <div className="absolute -right-16 bottom-10 h-96 w-96 rounded-full opacity-20 blur-3xl" style={{ background: '#c79a6b' }} aria-hidden="true" />
-      <div className="relative z-10 flex w-full flex-col justify-between p-10 xl:p-14">
-        <Link to="/" className="inline-flex w-fit items-center gap-2.5 rounded-xl text-white" aria-label="CompostIQ home">
-          <span className="grid h-10 w-10 place-items-center rounded-xl" style={{ background: '#a3e635', color: '#1f5437' }}>
-            <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4c6 4 9 9 9 14a9 9 0 0 1-18 0c0-5 3-10 9-14Z" fill="currentColor" /><path d="M16 10v13M16 16l4-3.5M16 20l-4-3.5" stroke="#1f5437" strokeWidth="2" strokeLinecap="round" /></svg>
+    <div className="hero-shell relative hidden overflow-hidden rounded-[34px] lg:flex lg:w-[47%] xl:w-1/2">
+      <div className="grid-bg-dark absolute inset-0 opacity-60" aria-hidden="true" />
+      <div className="pointer-events-none absolute -left-28 top-10 h-96 w-96 rounded-full opacity-30 blur-3xl" style={{ background: '#a9e53f' }} aria-hidden="true" />
+      <div className="pointer-events-none absolute -right-24 bottom-0 h-[28rem] w-[28rem] rounded-full opacity-30 blur-3xl" style={{ background: '#2f9a5f' }} aria-hidden="true" />
+      <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-40" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        {[120, 220, 320, 420].map((r, i) => (
+          <motion.circle
+            key={r}
+            cx="470"
+            cy="710"
+            r={r}
+            fill="none"
+            stroke="rgba(169, 229, 63, 0.22)"
+            strokeWidth="1.2"
+            strokeDasharray="4 8"
+            initial={reduce ? false : { pathLength: 0, opacity: 0 }}
+            animate={{ pathLength: 1, opacity: 1 }}
+            transition={{ duration: 1.1, delay: 0.15 * i, ease: 'easeOut' }}
+          />
+        ))}
+        <motion.path
+          d="M-40 190 C 150 130, 260 260, 620 170"
+          fill="none"
+          stroke="rgba(169,229,63,0.3)"
+          strokeWidth="1.5"
+          strokeDasharray="6 10"
+          animate={reduce ? undefined : { strokeDashoffset: [0, -32] }}
+          transition={{ duration: 3.5, repeat: Infinity, ease: 'linear' }}
+        />
+      </svg>
+
+      <div className="relative z-10 flex w-full flex-col justify-between p-9 xl:p-12">
+        <Link to="/" className="inline-flex w-fit items-center gap-2.5 rounded-2xl text-white" aria-label="CompostIQ home">
+          <span className="grid h-11 w-11 place-items-center rounded-2xl" style={{ background: 'var(--accent)', color: '#17361a', boxShadow: '0 16px 28px -14px rgba(169,229,63,0.65)' }}>
+            <svg width="23" height="23" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 4c6 4 9 9 9 14a9 9 0 0 1-18 0c0-5 3-10 9-14Z" fill="currentColor" /><path d="M16 10v13M16 16l4-3.5M16 20l-4-3.5" stroke="#17361a" strokeWidth="2" strokeLinecap="round" /></svg>
           </span>
-          <span className="font-heading text-xl font-bold tracking-tight">Compost<span style={{ color: '#a3e635' }}>IQ</span></span>
+          <span className="font-heading text-[1.35rem] font-bold tracking-tight">Compost<span style={{ color: 'var(--accent)' }}>IQ</span></span>
         </Link>
 
         <div className="max-w-lg">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em]" style={{ color: '#c9f08a' }}>Smart-bin composting platform</p>
-          <h1 className="mt-3 font-heading text-3xl font-semibold leading-tight text-white xl:text-4xl">
-            From every wet-waste deposit to a traced, trusted bag of compost.
+          <p className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em]" style={{ background: 'rgba(169,229,63,0.14)', color: '#d8f9a0', border: '1px solid rgba(169,229,63,0.28)' }}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} /> Smart-bin composting platform
+          </p>
+          <h1 className="mt-5 font-heading text-3xl font-semibold leading-[1.08] text-white xl:text-[2.6rem]">
+            From every wet-waste deposit to a <span className="text-gradient-lime">traced, trusted bag of compost.</span>
           </h1>
-          <p className="mt-3 text-sm leading-relaxed" style={{ color: '#d5e8da' }}>
+          <p className="mt-4 text-sm leading-relaxed" style={{ color: 'var(--on-ink-soft)' }}>
             Residents deposit, the bin weighs and logs it, sensors track temperature and moisture, and an operator inspects every batch before harvest. Packed bags carry a QR compost passport.
           </p>
 
-          <div className="mt-7 grid grid-cols-2 gap-3">
+          <div className="mt-8 grid grid-cols-2 gap-3">
             {chips.map((c, i) => (
               <motion.div
                 key={c.label}
-                initial={reduce ? false : { opacity: 0, y: 14 }}
+                initial={reduce ? false : { opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.12 + i * 0.09, duration: 0.32 }}
-                className="flex items-center gap-2.5 rounded-2xl px-3.5 py-3 text-xs font-medium text-white"
-                style={{ background: 'rgba(255,255,255,0.09)', border: '1px solid rgba(255,255,255,0.14)' }}
+                transition={{ delay: 0.14 + i * 0.09, duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center gap-2.5 rounded-2xl px-4 py-3.5 text-xs font-semibold text-white transition-colors duration-200 hover:bg-white/[0.14]"
+                style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.13)', backdropFilter: 'blur(8px)' }}
               >
-                <c.icon size={16} style={{ color: '#c9f08a' }} aria-hidden="true" />
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: 'rgba(169,229,63,0.16)', color: 'var(--accent)' }}><c.icon size={15} aria-hidden="true" /></span>
                 {c.label}
               </motion.div>
             ))}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: '#b9d6c2' }}>
-          <span className="rounded-full px-2.5 py-1" style={{ background: 'rgba(255,255,255,0.08)' }}>Access token kept in memory</span>
-          <span className="rounded-full px-2.5 py-1" style={{ background: 'rgba(255,255,255,0.08)' }}>Refresh token in an httpOnly cookie</span>
-          <span className="rounded-full px-2.5 py-1" style={{ background: 'rgba(255,255,255,0.08)' }}>Role checks on the server</span>
+        <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--on-ink-muted)' }}>
+          <span className="rounded-full px-3 py-1.5" style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)' }}>Access token kept in memory</span>
+          <span className="rounded-full px-3 py-1.5" style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)' }}>Refresh token in an httpOnly cookie</span>
+          <span className="rounded-full px-3 py-1.5" style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)' }}>Role checks on the server</span>
         </div>
       </div>
     </div>
@@ -73,9 +102,10 @@ function BrandPanel() {
 
 export function AuthLayout({ children, title, subtitle }) {
   const { theme, toggleTheme, publicConfig } = useApp();
+  const reduce = useReducedMotion();
   useDocumentTitle(title);
   return (
-    <div className="flex min-h-screen" style={{ background: 'var(--bg)' }}>
+    <div className="flex min-h-screen lg:gap-3 lg:p-3" style={{ background: 'var(--bg)' }}>
       <BrandPanel />
       <div className="relative flex min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8">
@@ -89,18 +119,24 @@ export function AuthLayout({ children, title, subtitle }) {
           </div>
         </div>
         <main className="flex flex-1 items-center justify-center px-4 pb-10 pt-2 sm:px-8">
-          <div className="w-full max-w-md">
-            <div className="mb-6">
-              <h1 className="font-heading text-2xl font-semibold sm:text-3xl">{title}</h1>
-              {subtitle ? <p className="mt-1.5 text-sm" style={{ color: 'var(--muted)' }}>{subtitle}</p> : null}
+          <motion.div
+            className="w-full max-w-md"
+            initial={reduce ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="mb-7">
+              <span className="eyebrow">{publicConfig.demoMode ? 'Demo mode · sample workspace' : 'Welcome to CompostIQ'}</span>
+              <h1 className="mt-2 font-heading text-[1.9rem] font-semibold leading-[1.08] sm:text-[2.2rem]">{title}</h1>
+              {subtitle ? <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>{subtitle}</p> : null}
             </div>
             {children}
             {publicConfig.demoMode ? (
-              <p className="mt-6 rounded-xl px-3 py-2 text-center text-[11px]" style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}>
+              <p className="mt-6 rounded-2xl px-4 py-2.5 text-center text-[11px]" style={{ background: 'var(--surface-2)', color: 'var(--muted)', border: '1px solid var(--border)' }}>
                 Demo mode is on. Seeded sample accounts and data are for demonstration only.
               </p>
             ) : null}
-          </div>
+          </motion.div>
         </main>
       </div>
     </div>
@@ -236,24 +272,31 @@ export function LoginPage() {
             <span className="badge badge-lime">DEMO_MODE</span>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            {(demo.accounts || []).map((a) => {
+            {(demo.accounts || []).map((a, i) => {
               const Icon = ROLE_ICONS[a.role] || Leaf;
               return (
-                <button
+                <motion.button
                   key={a.role}
                   type="button"
                   onClick={() => runDemo(a.role)}
                   disabled={Boolean(demoBusy)}
-                  className="card-soft flex items-center gap-3 p-3 text-left transition-colors hover:border-[var(--border-strong)] disabled:opacity-60"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.04 * i, duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="card-soft flex items-center gap-2.5 p-3 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface)] disabled:opacity-60"
+                  style={{ boxShadow: 'var(--shadow-sm)' }}
                 >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}>
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}>
                     {demoBusy === a.role ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Icon size={16} aria-hidden="true" />}
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-semibold">{a.label}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold leading-snug">{a.label}</span>
                     <span className="block truncate text-[11px]" style={{ color: 'var(--muted)' }}>{a.name} · {a.hint}</span>
                   </span>
-                </button>
+                  <ArrowRight size={14} className="shrink-0" style={{ color: 'var(--muted)' }} aria-hidden="true" />
+                </motion.button>
               );
             })}
           </div>

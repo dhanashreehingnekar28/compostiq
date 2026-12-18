@@ -5,6 +5,7 @@ import {
   Info, Loader2, Search, Sparkles, TriangleAlert, X, XCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.jsx';
+import { useLocation } from 'react-router-dom';
 
 export const cn = (...classes) => classes.filter(Boolean).join(' ');
 
@@ -103,8 +104,12 @@ export function SectionHeader({ title, subtitle, action, icon: Icon, className =
   return (
     <div className={cn('mb-4 flex flex-wrap items-start justify-between gap-3', className)}>
       <div className="min-w-0">
-        <h2 className="h2 flex items-center gap-2">
-          {Icon ? <Icon size={18} className="shrink-0" style={{ color: 'var(--brand)' }} aria-hidden="true" /> : null}
+        <h2 className="h2 flex items-center gap-2.5">
+          {Icon ? (
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl" style={{ background: 'var(--brand)', color: 'var(--brand-contrast)' }} aria-hidden="true">
+              <Icon size={16} />
+            </span>
+          ) : null}
           <span>{title}</span>
         </h2>
         {subtitle ? <p className="page-sub max-w-3xl">{subtitle}</p> : null}
@@ -115,17 +120,23 @@ export function SectionHeader({ title, subtitle, action, icon: Icon, className =
 }
 
 export function PageHeader({ title, subtitle, actions, badge }) {
+  const reduce = useReducedMotion();
   return (
-    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <motion.div
+      className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+      initial={reduce ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="page-title">{title}</h1>
           {badge}
         </div>
         {subtitle ? <p className="page-sub max-w-3xl">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
-    </div>
+    </motion.div>
   );
 }
 
@@ -155,25 +166,25 @@ export function StatCard({ label, value, prefix = '', suffix = '', decimals = 0,
   const toneFg = { brand: 'var(--brand)', lime: 'var(--accent-ink)', compost: 'var(--compost)', blue: 'var(--info)', red: 'var(--danger)', amber: 'var(--warn)' }[tone] || 'var(--brand)';
 
   return (
-    <Card className="card-pad card-hover h-full" as={motion.div} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, delay }}>
-      <div className="flex items-start justify-between gap-2">
+    <Card className="card-pad card-hover stat-glow h-full overflow-hidden" as={motion.div} initial={reduce ? false : { opacity: 0, y: 14, scale: 0.985 }} whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.34, delay, ease: [0.22, 1, 0.36, 1] }}>
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <p className="stat-label">{label}</p>
             {estimate ? <EstimateBadge /> : null}
             {demo ? <DemoBadge /> : null}
           </div>
-          <p className="stat-value mt-2 break-words">
+          <p className="stat-value mt-2.5 break-words tabular-nums">
             {numeric ? <span>{prefix}{shown}{suffix}</span> : <span>{value ?? '—'}</span>}
           </p>
         </div>
         {Icon ? (
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: toneBg, color: toneFg }}>
-            <Icon size={19} aria-hidden="true" />
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl transition-transform duration-300 group-hover:scale-105" style={{ background: toneBg, color: toneFg, boxShadow: `0 12px 24px -16px ${toneFg}` }}>
+            <Icon size={20} aria-hidden="true" />
           </span>
         ) : null}
       </div>
-      {hint ? <p className="mt-2 text-xs" style={{ color: 'var(--muted)' }}>{hint}</p> : null}
+      {hint ? <p className="mt-2.5 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>{hint}</p> : null}
     </Card>
   );
 }
@@ -262,9 +273,9 @@ export function Skeleton({ className = '' }) {
 
 export function EmptyState({ icon: Icon = Inbox, title, message, action, className = '' }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center rounded-2xl px-4 py-10 text-center', className)} style={{ border: '1px dashed var(--border-strong)', background: 'var(--surface-2)' }}>
-      <span className="grid h-12 w-12 place-items-center rounded-2xl" style={{ background: 'var(--surface)', color: 'var(--brand)', border: '1px solid var(--border)' }}>
-        <Icon size={22} aria-hidden="true" />
+    <div className={cn('flex flex-col items-center justify-center rounded-3xl px-4 py-10 text-center', className)} style={{ border: '1px dashed var(--border-strong)', background: 'var(--surface-2)' }}>
+      <span className="animate-float-soft grid h-14 w-14 place-items-center rounded-2xl" style={{ background: 'var(--surface)', color: 'var(--brand)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
+        <Icon size={24} aria-hidden="true" />
       </span>
       <h3 className="h3 mt-3">{title}</h3>
       {message ? <p className="mt-1 max-w-md text-sm" style={{ color: 'var(--muted)' }}>{message}</p> : null}
@@ -299,6 +310,8 @@ export function InlineAlert({ tone = 'info', title, children, className = '', ic
 
 export function ToastViewport() {
   const { toasts, dismissToast } = useApp();
+  const location = useLocation();
+  const inApp = location.pathname.startsWith('/app');
   const iconFor = { success: CheckCircle2, error: XCircle, warn: TriangleAlert, info: Info };
   const toneStyle = {
     success: { color: 'var(--ok)', bg: 'var(--ok-soft)', border: 'color-mix(in srgb, var(--ok) 30%, transparent)' },
@@ -308,7 +321,7 @@ export function ToastViewport() {
   };
   // Bottom-left on desktop so toasts never cover right-side drawers, and under modals (z-90) so they never block a dialog's actions.
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[85] flex flex-col items-center gap-2 px-3 sm:inset-x-auto sm:left-4 sm:items-start" aria-live="polite" aria-atomic="false">
+    <div className={cn('pointer-events-none fixed inset-x-0 bottom-4 z-[85] flex flex-col items-center gap-2 px-3 sm:inset-x-auto sm:left-4 sm:items-start', inApp && 'lg:left-[280px]')} aria-live="polite" aria-atomic="false">
       <AnimatePresence>
         {toasts.map((t) => {
           const Icon = iconFor[t.tone] || Info;
@@ -367,13 +380,13 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
+        <motion.div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/55 p-0 backdrop-blur-[3px] sm:items-center sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
           <motion.div
             ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className={cn('flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl', widths[size] || widths.md, className)}
+            className={cn('flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px]', widths[size] || widths.md, className)}
             style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}
             initial={{ y: 24, opacity: 0, scale: 0.985 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
@@ -408,7 +421,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, side 
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div className="fixed inset-0 z-[80] bg-black/45" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
+        <motion.div className="fixed inset-0 z-[80] bg-black/45 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
           <motion.aside
             role="dialog"
             aria-modal="true"
@@ -457,20 +470,60 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, confir
 }
 
 /* ------------------------------- Tabs ---------------------------------- */
-export function Tabs({ tabs, value, onChange, label = 'Views', className = '' }) {
+/* Wiring for animated segmented controls (tabs and toggle groups). */
+function SegmentedControl({ items, value, onChange, label = 'Views', className = '', groupRole = 'tablist', itemRole = 'tab' }) {
+  const indicatorId = useId();
+  const reduce = useReducedMotion();
+  const isTabs = itemRole === 'tab';
   return (
-    <div role="tablist" aria-label={label} className={cn('segmented max-w-full overflow-x-auto scrollbar-thin', className)}>
-      {tabs.map((t) => {
+    <div role={groupRole} aria-label={label} className={cn('segmented max-w-full', className)}>
+      {items.map((t) => {
         const tabValue = t.value ?? t.id;
         const active = value === tabValue;
         return (
-          <button key={tabValue} type="button" role="tab" aria-selected={active} onClick={() => onChange(tabValue)} className="flex items-center gap-1.5 whitespace-nowrap">
-            {t.icon ? <t.icon size={14} aria-hidden="true" /> : null}
-            {t.label}
-            {t.count != null ? <span className="badge badge-gray !px-1.5 !py-0 !text-[10px]">{t.count}</span> : null}
+          <button
+            key={tabValue}
+            type="button"
+            role={itemRole}
+            {...(isTabs ? { 'aria-selected': active } : { 'aria-pressed': active })}
+            onClick={() => onChange(tabValue)}
+            className="whitespace-nowrap"
+          >
+            {active ? (
+              <motion.span
+                layoutId={`seg-indicator-${indicatorId}`}
+                className="absolute inset-0 rounded-full"
+                style={{ background: 'var(--surface)', boxShadow: 'var(--shadow-sm)' }}
+                transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 460, damping: 36 }}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              {t.icon ? <t.icon size={14} aria-hidden="true" /> : null}
+              {t.label}
+              {t.count != null ? <span className="badge badge-gray !px-1.5 !py-0 !text-[10px]">{t.count}</span> : null}
+            </span>
           </button>
         );
       })}
+    </div>
+  );
+}
+
+export function Tabs({ tabs, value, onChange, label = 'Views', className = '' }) {
+  return <SegmentedControl items={tabs} value={value} onChange={onChange} label={label} className={className} />;
+}
+
+/** Pill-style toggle group for filters that are not tabs. */
+export function Segmented({ items, value, onChange, label = 'Options', className = '' }) {
+  return <SegmentedControl items={items} value={value} onChange={onChange} label={label} className={className} groupRole="group" itemRole="button" />;
+}
+
+/** Animated wrapper for content that switches with a Tabs control. */
+export function TabPanel({ panelKey, children, className = '' }) {
+  return (
+    <div key={String(panelKey)} className={cn('tab-enter', className)}>
+      {children}
     </div>
   );
 }
@@ -592,21 +645,29 @@ function formatCell(v) {
 
 /* ------------------------------ Timeline ------------------------------- */
 export function Timeline({ items, className = '' }) {
+  const reduce = useReducedMotion();
   if (!items?.length) return <p className="text-sm" style={{ color: 'var(--muted)' }}>No timeline entries yet.</p>;
   const dotColor = { green: 'var(--ok)', amber: 'var(--warn)', red: 'var(--danger)', blue: 'var(--info)', gray: 'var(--muted)' };
   return (
     <ol className={cn('relative space-y-4 pl-5', className)}>
-      <span className="absolute bottom-2 left-[6px] top-2 w-px" style={{ background: 'var(--border)' }} aria-hidden="true" />
+      <span className="absolute bottom-2 left-[6px] top-2 w-px" style={{ background: 'linear-gradient(180deg, var(--brand), var(--border))' }} aria-hidden="true" />
       {items.map((it, i) => (
-        <li key={i} className="relative">
-          <span className="absolute -left-5 top-1.5 h-3 w-3 rounded-full border-2" style={{ background: dotColor[it.tone] || 'var(--brand)', borderColor: 'var(--surface)' }} aria-hidden="true" />
+        <motion.li
+          key={i}
+          className="relative"
+          initial={reduce ? false : { opacity: 0, x: -8 }}
+          whileInView={{ opacity: 1, x: 0 }}
+          viewport={{ once: true, amount: 0.3 }}
+          transition={{ duration: 0.28, delay: Math.min(i * 0.045, 0.28), ease: [0.22, 1, 0.36, 1] }}
+        >
+          <span className="absolute -left-5 top-1.5 h-3 w-3 rounded-full border-2" style={{ background: dotColor[it.tone] || 'var(--brand)', borderColor: 'var(--surface)', boxShadow: `0 0 0 3px color-mix(in srgb, ${dotColor[it.tone] || 'var(--brand)'} 18%, transparent)` }} aria-hidden="true" />
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{it.title}</p>
             <time className="text-xs" style={{ color: 'var(--muted)' }}>{it.time}</time>
           </div>
           {it.by ? <p className="text-xs" style={{ color: 'var(--text-2)' }}>{it.by}</p> : null}
           {it.note ? <p className="mt-0.5 text-xs" style={{ color: 'var(--muted)' }}>{it.note}</p> : null}
-        </li>
+        </motion.li>
       ))}
     </ol>
   );
@@ -614,27 +675,37 @@ export function Timeline({ items, className = '' }) {
 
 /* ------------------------------ Stepper -------------------------------- */
 export function Stepper({ steps, className = '' }) {
+  const reduce = useReducedMotion();
   return (
     <ol className={cn('flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center', className)}>
       {steps.map((s, i) => (
-        <li key={i} className="flex min-w-0 flex-1 items-center gap-2">
-          <span
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold"
+        <motion.li
+          key={i}
+          className="flex min-w-0 flex-1 items-center gap-2"
+          initial={reduce ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: i * 0.05 }}
+        >
+          <motion.span
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold"
             style={{
               background: s.state === 'done' ? 'var(--brand)' : s.state === 'current' ? 'var(--accent)' : 'var(--surface-2)',
               color: s.state === 'done' ? 'var(--brand-contrast)' : s.state === 'current' ? '#17260c' : 'var(--muted)',
               border: s.state === 'pending' ? '1px solid var(--border-strong)' : '1px solid transparent',
+              boxShadow: s.state === 'current' ? '0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent)' : undefined,
             }}
+            animate={s.state === 'current' && !reduce ? { scale: [1, 1.08, 1] } : undefined}
+            transition={s.state === 'current' ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' } : undefined}
             aria-hidden="true"
           >
             {s.state === 'done' ? <Check size={14} /> : i + 1}
-          </span>
+          </motion.span>
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold" style={{ color: s.state === 'pending' ? 'var(--muted)' : 'var(--text)' }}>{s.label}</p>
             {s.sub ? <p className="truncate text-[11px]" style={{ color: 'var(--muted)' }}>{s.sub}</p> : null}
           </div>
           {i < steps.length - 1 ? <span className="mx-1 hidden h-px flex-1 sm:block" style={{ background: 'var(--border)' }} aria-hidden="true" /> : null}
-        </li>
+        </motion.li>
       ))}
     </ol>
   );
@@ -651,17 +722,39 @@ export function Sparkline({ data, dataKey = 'value', color = 'var(--brand)', hei
   const span = max - min || 1;
   const w = 160;
   const h = 44;
-  const pts = data.map((d, i) => {
+  const coords = data.map((d, i) => {
     const v = Number(d[dataKey]);
     const x = data.length === 1 ? w / 2 : (i / (data.length - 1)) * w;
     const y = h - ((v - min) / span) * (h - 6) - 3;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
+    return { x, y };
   });
+  const path = coords.map((c, i) => `${i ? 'L' : 'M'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const last = coords[coords.length - 1];
   return (
     <div role="img" aria-label={`${label}: latest ${Number(values[values.length - 1]).toFixed(1)}${unit}, minimum ${min.toFixed(1)}${unit}, maximum ${max.toFixed(1)}${unit}`}>
       <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={height} preserveAspectRatio="none" aria-hidden="true">
-        <polyline fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" points={pts.join(' ')} style={reduce ? undefined : { strokeDasharray: 400, strokeDashoffset: 0 }} />
-        <circle cx={pts[pts.length - 1].split(',')[0]} cy={pts[pts.length - 1].split(',')[1]} r="2.6" fill={color} />
+        <motion.path
+          d={path}
+          fill="none"
+          stroke={color}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          initial={reduce ? false : { pathLength: 0, opacity: 0.4 }}
+          whileInView={{ pathLength: 1, opacity: 1 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.8, ease: 'easeOut' }}
+        />
+        <motion.circle
+          cx={last.x}
+          cy={last.y}
+          r="3"
+          fill={color}
+          initial={reduce ? false : { scale: 0 }}
+          whileInView={{ scale: 1 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.55, type: 'spring', stiffness: 380, damping: 18 }}
+        />
       </svg>
     </div>
   );
@@ -675,25 +768,38 @@ export function Gauge({ value, min = 0, max = 100, label, unit = '', zones = [],
   const circumference = Math.PI * radius; // half circle
   const dash = circumference * pctVal;
   const display = formatValue ? formatValue(value) : Number.isFinite(Number(value)) ? Number(value).toFixed(1) : '—';
+  const zone = zones.find((z) => (value ?? 0) >= z.from && (value ?? 0) < z.to);
   return (
-    <div className="flex flex-col items-center" role="meter" aria-valuemin={min} aria-valuemax={max} aria-valuenow={Number.isFinite(Number(value)) ? Number(value) : undefined} aria-label={`${label}: ${display}${unit}`}>
-      <svg width={size} height={size * 0.62} viewBox="0 0 130 76" aria-hidden="true">
+    <motion.div
+      className="flex flex-col items-center"
+      role="meter"
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={Number.isFinite(Number(value)) ? Number(value) : undefined}
+      aria-label={`${label}: ${display}${unit}`}
+      initial={reduce ? false : { opacity: 0, scale: 0.94 }}
+      whileInView={{ opacity: 1, scale: 1 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <svg width={size} height={size * 0.62} viewBox="0 0 130 76" aria-hidden="true" style={{ filter: `drop-shadow(0 8px 14px color-mix(in srgb, ${zone?.color || 'var(--brand)'} 30%, transparent))` }}>
         <path d="M 13 65 A 52 52 0 0 1 117 65" fill="none" stroke="var(--surface-2)" strokeWidth="11" strokeLinecap="round" />
         <motion.path
           d="M 13 65 A 52 52 0 0 1 117 65"
           fill="none"
-          stroke={zones.find((z) => (value ?? 0) >= z.from && (value ?? 0) < z.to)?.color || 'var(--brand)'}
+          stroke={zone?.color || 'var(--brand)'}
           strokeWidth="11"
           strokeLinecap="round"
           strokeDasharray={`${dash} ${circumference}`}
           initial={reduce ? false : { strokeDasharray: `0 ${circumference}` }}
-          animate={{ strokeDasharray: `${dash} ${circumference}` }}
-          transition={{ duration: 0.8, ease: 'easeOut' }}
+          whileInView={{ strokeDasharray: `${dash} ${circumference}` }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
         />
       </svg>
-      <p className="-mt-5 font-heading text-2xl font-semibold" style={{ color: 'var(--text)' }}>{display}<span className="ml-0.5 text-xs font-medium" style={{ color: 'var(--muted)' }}>{unit}</span></p>
+      <p className="-mt-5 font-heading text-2xl font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{display}<span className="ml-0.5 text-xs font-medium" style={{ color: 'var(--muted)' }}>{unit}</span></p>
       <p className="mt-1 text-xs font-medium" style={{ color: 'var(--muted)' }}>{label}</p>
-    </div>
+    </motion.div>
   );
 }
 
@@ -713,8 +819,8 @@ export function Switch({ checked, onChange, label, description, disabled = false
   const id = useId();
   return (
     <div className="flex items-start gap-3">
-      <button type="button" id={id} role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50" style={{ background: checked ? 'var(--brand)' : 'var(--border-strong)' }}>
-        <span className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform" style={{ transform: checked ? 'translateX(22px)' : 'translateX(2px)' }} />
+      <button type="button" id={id} role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50" style={{ background: checked ? 'var(--brand)' : 'var(--border-strong)' }}>
+        <span className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200" style={{ transform: checked ? 'translateX(22px)' : 'translateX(2px)' }} />
       </button>
       <div className="min-w-0">
         <label htmlFor={id} className="block cursor-pointer text-sm font-medium" style={{ color: 'var(--text)' }} onClick={() => !disabled && onChange(!checked)}>{label}</label>
@@ -754,7 +860,13 @@ export function Stars({ value = 0, count, size = 14 }) {
 
 export function ToggleChip({ active, onClick, children, className = '' }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} className={cn('rounded-full px-3 py-1.5 text-xs font-semibold transition-colors', active ? 'badge-brand' : 'badge-outline')} style={{ border: '1px solid', borderColor: active ? 'transparent' : 'var(--border-strong)' }}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn('rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 hover:-translate-y-0.5', active ? 'badge-brand' : 'badge-outline', className)}
+      style={{ border: '1px solid', borderColor: active ? 'transparent' : 'var(--border-strong)', boxShadow: active ? '0 10px 18px -14px var(--brand)' : undefined }}
+    >
       {children}
     </button>
   );

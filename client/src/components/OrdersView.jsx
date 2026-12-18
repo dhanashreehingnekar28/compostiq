@@ -9,7 +9,7 @@ import { useAsync } from '../lib/hooks.js';
 import { money, fmtDateTime, statusTone, titleCase, kg, relativeTime } from '../lib/format.js';
 import {
   Badge, Button, Card, ConfirmDialog, DataList, DemoBadge, EmptyState, ErrorState, Field, InlineAlert, LoadingBlock,
-  Modal, Stars, Timeline,
+  Modal, Segmented, Stars, Tabs, Timeline,
 } from './ui/index.jsx';
 
 const TABS = [
@@ -121,22 +121,28 @@ export function OrdersView({ heading = true }) {
 
       <Card className="card-pad">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div role="tablist" aria-label="Order status filter" className="segmented max-w-full overflow-x-auto scrollbar-thin">
-            {TABS.map((t) => (
-              <button key={t.value} type="button" role="tab" aria-selected={tab === t.value} onClick={() => setTab(t.value)} className="whitespace-nowrap">
-                {t.label}
-                {t.value === 'all' ? <span className="ml-1 opacity-70">({orders.length})</span> : null}
-                {t.value === 'open' ? <span className="ml-1 opacity-70">({counts.open ?? 0})</span> : null}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            tabs={TABS.map((t) => ({
+              ...t,
+              count: t.value === 'all' ? orders.length : t.value === 'open' ? (counts.open ?? 0) : undefined,
+            }))}
+            value={tab}
+            onChange={setTab}
+            label="Order status filter"
+            className="max-w-full overflow-x-auto scrollbar-thin"
+          />
           <div className="flex flex-wrap items-center gap-2">
             {isResident ? (
-              <div role="group" aria-label="Purchase or sale" className="segmented">
-                {[['all', 'All activity'], ['purchases', `Purchases (${counts.purchases ?? 0})`], ['sales', `Sales (${counts.sales ?? 0})`]].map(([v, l]) => (
-                  <button key={v} type="button" aria-pressed={trade === v} className={trade === v ? 'active' : ''} onClick={() => setTrade(v)}>{l}</button>
-                ))}
-              </div>
+              <Segmented
+                items={[
+                  { value: 'all', label: 'All activity' },
+                  { value: 'purchases', label: `Purchases (${counts.purchases ?? 0})` },
+                  { value: 'sales', label: `Sales (${counts.sales ?? 0})` },
+                ]}
+                value={trade}
+                onChange={setTrade}
+                label="Purchase or sale"
+              />
             ) : null}
             <div className="relative min-w-[180px] flex-1">
               <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} aria-hidden="true" />
@@ -151,7 +157,7 @@ export function OrdersView({ heading = true }) {
 
       {data ? (
         filtered.length ? (
-          <div className="space-y-3">
+          <div key={`${tab}-${trade}`} className="tab-enter space-y-3">
             {filtered.map((o) => {
               const isBuyer = o.buyerId === user.id;
               const isSeller = o.sellerId === user.id;

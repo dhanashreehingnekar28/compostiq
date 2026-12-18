@@ -11,7 +11,7 @@ import { useAsync, useCountdown, useDocumentTitle, usePolling } from '../lib/hoo
 import { kg, fmtDate, fmtDateTime, relativeTime, countdown, titleCase, statusTone, formatMaterial, MATERIAL_OPTIONS, num } from '../lib/format.js';
 import {
   Badge, Button, Card, DataList, DemoBadge, EmptyState, ErrorState, EstimateBadge, Field, InlineAlert, KeyValue,
-  LoadingBlock, Modal, PageHeader, SectionHeader, Spinner, StatCard, Tabs, ToggleChip,
+  LoadingBlock, Modal, PageHeader, SectionHeader, Spinner, StatCard, TabPanel, Tabs, ToggleChip,
 } from '../components/ui/index.jsx';
 import { ShopBrowse, MyListingsView } from '../components/ShopParts.jsx';
 import { OrdersView } from '../components/OrdersView.jsx';
@@ -636,9 +636,11 @@ export function ResidentShop() {
         subtitle="Buy cured compost from your society store and verified resident sellers, or list your own share-back surplus. Add compost to your cart from any listing; the cart icon is in the top bar."
       />
       <Tabs tabs={tabs} value={view} onChange={setView} label="Shop views" />
-      {view === 'browse' ? <ShopBrowse /> : null}
-      {view === 'my-listings' ? <MyListingsView role="resident" /> : null}
-      {view === 'orders' ? <OrdersView heading={false} /> : null}
+      <TabPanel panelKey={view}>
+        {view === 'browse' ? <ShopBrowse /> : null}
+        {view === 'my-listings' ? <MyListingsView role="resident" /> : null}
+        {view === 'orders' ? <OrdersView heading={false} /> : null}
+      </TabPanel>
     </div>
   );
 }

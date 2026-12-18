@@ -12,7 +12,7 @@ import { useAsync, useCountdown, useDocumentTitle, usePolling } from '../lib/hoo
 import { kg, fmtDate, fmtDateTime, fmtTime, relativeTime, countdown, titleCase, statusTone, num } from '../lib/format.js';
 import {
   Badge, Button, Card, ConfirmDialog, DataTable, DemoBadge, EmptyState, ErrorState, EstimateBadge, EstimateCard, Field,
-  Gauge, InlineAlert, KeyValue, LoadingBlock, Modal, PageHeader, SectionHeader, SourceBadge, Spinner, StatCard, Tabs,
+  Gauge, InlineAlert, KeyValue, LoadingBlock, Modal, PageHeader, SectionHeader, SourceBadge, Spinner, StatCard, TabPanel, Tabs,
   Timeline, ToggleChip,
 } from '../components/ui/index.jsx';
 import { ReadingsChart } from '../components/Charts.jsx';
@@ -888,7 +888,8 @@ export function OperatorDeposits() {
       {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
       {loading && !data ? <LoadingBlock rows={5} label="Loading deposits" /> : null}
 
-      {tab === 'pending' && data ? (
+      <TabPanel panelKey={tab}>
+        {tab === 'pending' && data ? (
         pending.length ? (
           <div className="space-y-3">
             {pending.map((d) => (
@@ -928,6 +929,7 @@ export function OperatorDeposits() {
           <EmptyState icon={Scale} title="No verified or flagged deposits yet" message="Verified and flagged deposits appear here with their household code, batch and source." />
         )
       ) : null}
+      </TabPanel>
 
       <ConfirmDialog
         open={Boolean(verifyTarget)}

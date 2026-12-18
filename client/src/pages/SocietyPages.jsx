@@ -11,7 +11,7 @@ import { useAsync, useDocumentTitle, usePolling } from '../lib/hooks.js';
 import { kg, money, fmtDate, fmtDateTime, fmtTime, relativeTime, countdown, titleCase, statusTone, num } from '../lib/format.js';
 import {
   Badge, Button, Card, ConfirmDialog, CopyButton, DemoBadge, EmptyState, ErrorState, EstimateBadge, EstimateCard, Field,
-  Gauge, InlineAlert, KeyValue, LoadingBlock, Modal, PageHeader, SectionHeader, SourceBadge, Spinner, Stars, StatCard, Tabs,
+  Gauge, InlineAlert, KeyValue, LoadingBlock, Modal, PageHeader, SectionHeader, SourceBadge, Spinner, Stars, StatCard, TabPanel, Tabs,
   ToggleChip,
 } from '../components/ui/index.jsx';
 import { MonthlyChart, ReadingsChart } from '../components/Charts.jsx';
@@ -726,7 +726,8 @@ export function SocietyStore() {
       />
       <Tabs tabs={tabs} value={view} onChange={setView} label="Store views" />
 
-      {view === 'inventory' ? (
+      <TabPanel panelKey={view} className="space-y-4">
+        {view === 'inventory' ? (
         <>
           {inventory.error ? <ErrorState message={errorMessage(inventory.error)} onRetry={inventory.reload} /> : null}
           {inventory.loading && !inventory.data ? <LoadingBlock rows={4} label="Loading inventory" /> : null}
@@ -878,6 +879,7 @@ export function SocietyStore() {
           ) : null}
         </>
       ) : null}
+      </TabPanel>
     </div>
   );
 }

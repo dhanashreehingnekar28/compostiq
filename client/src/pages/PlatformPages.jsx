@@ -12,7 +12,7 @@ import { useAsync, useDocumentTitle, usePolling } from '../lib/hooks.js';
 import { kg, money, num, fmtDate, fmtDateTime, fmtTime, relativeTime, titleCase, roleLabel, formatMaterial, MATERIAL_OPTIONS } from '../lib/format.js';
 import {
   Badge, Button, Card, ConfirmDialog, CopyButton, DataTable, DemoBadge, EmptyState, ErrorState, EstimateBadge, Field,
-  InlineAlert, KeyValue, LoadingBlock, Modal, PageHeader, SectionHeader, Spinner, Stars, StatCard, Switch, Tabs, ToggleChip,
+  InlineAlert, KeyValue, LoadingBlock, Modal, PageHeader, SectionHeader, Spinner, Stars, StatCard, Switch, TabPanel, Tabs, ToggleChip,
 } from '../components/ui/index.jsx';
 
 function statusBadgeTone(code) {
@@ -569,9 +569,11 @@ export function PlatformNetwork() {
     <div className="space-y-4">
       <PageHeader title="Network" subtitle="Societies, ESP32 units, per-device keys and confirmed dry-waste partners across the platform." />
       <Tabs tabs={[{ value: 'societies', label: 'Societies' }, { value: 'devices', label: 'Devices' }, { value: 'partners', label: 'Dry-waste partners' }]} value={view} onChange={setView} label="Network views" />
-      {view === 'societies' ? <SocietiesTab /> : null}
-      {view === 'devices' ? <DevicesTab /> : null}
-      {view === 'partners' ? <PartnersTab /> : null}
+      <TabPanel panelKey={view}>
+        {view === 'societies' ? <SocietiesTab /> : null}
+        {view === 'devices' ? <DevicesTab /> : null}
+        {view === 'partners' ? <PartnersTab /> : null}
+      </TabPanel>
     </div>
   );
 }
@@ -884,7 +886,8 @@ export function PlatformMarketplace() {
       {error ? <ErrorState message={errorMessage(error)} onRetry={reload} /> : null}
       {loading && !data ? <LoadingBlock rows={5} label="Loading marketplace" /> : null}
 
-      {view === 'listings' && data ? (
+      <TabPanel panelKey={view}>
+        {view === 'listings' && data ? (
         listings.length ? (
           <div className="grid gap-3 lg:grid-cols-2">
             {listings.map((l) => (
@@ -982,6 +985,8 @@ export function PlatformMarketplace() {
           </div>
         ) : <EmptyState icon={ClipboardList} title="No cancelled or disputed orders" message="Cancelled orders and orders flagged for review appear here." />
       ) : null}
+
+      </TabPanel>
 
       {/* Listing remove/restore modal */}
       <Modal
@@ -1135,7 +1140,8 @@ export function PlatformSystem() {
       />
       <Tabs tabs={[{ value: 'settings', label: 'Thresholds & limits' }, { value: 'audit', label: 'Audit log' }]} value={view} onChange={setView} label="System views" />
 
-      {view === 'settings' ? (
+      <TabPanel panelKey={view} className="space-y-4">
+        {view === 'settings' ? (
         <>
           {settings.error ? <ErrorState message={errorMessage(settings.error)} onRetry={settings.reload} /> : null}
           {settings.loading && !settings.data ? <LoadingBlock rows={5} label="Loading settings" /> : null}
@@ -1284,6 +1290,7 @@ export function PlatformSystem() {
           <p className="text-xs" style={{ color: 'var(--muted)' }}>Audit entries are append-only. CSV export applies the same filters as the table (up to 5,000 most recent rows).</p>
         </>
       ) : null}
+      </TabPanel>
     </div>
   );
 }

@@ -52,15 +52,15 @@ export const NAV_BY_ROLE = {
 
 export function Logo({ compact = false, to = '/' }) {
   return (
-    <Link to={to} className="inline-flex items-center gap-2.5 rounded-xl" aria-label="CompostIQ home">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: 'var(--brand)', color: 'var(--accent)' }}>
-        <svg width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <Link to={to} className="group inline-flex items-center gap-2.5 rounded-2xl" aria-label="CompostIQ home">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" style={{ background: 'linear-gradient(135deg, #1f613d 0%, #0f3b25 100%)', color: '#b9f05a', boxShadow: '0 12px 22px -14px rgba(12, 46, 27, 0.85)' }}>
+        <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <path d="M16 4c6 4 9 9 9 14a9 9 0 0 1-18 0c0-5 3-10 9-14Z" fill="currentColor" />
-          <path d="M16 10v13M16 16l4-3.5M16 20l-4-3.5" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" />
+          <path d="M16 10v13M16 16l4-3.5M16 20l-4-3.5" stroke="#0f3b25" strokeWidth="2" strokeLinecap="round" />
         </svg>
       </span>
       {!compact ? (
-        <span className="font-heading text-lg font-bold tracking-tight" style={{ color: 'var(--text)' }}>
+        <span className="font-heading text-[1.15rem] font-bold tracking-tight" style={{ color: 'var(--text)' }}>
           Compost<span style={{ color: 'var(--brand)' }}>IQ</span>
         </span>
       ) : null}
@@ -75,18 +75,18 @@ function SidebarBody({ collapsed, onNavigate, onCollapse, scope = 'desktop' }) {
   const items = NAV_BY_ROLE[user.role] || [];
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between gap-2 px-3 py-3.5" style={{ borderBottom: '1px solid var(--border)' }}>
+      <div className="flex items-center justify-between gap-2 px-3.5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
         <Logo compact={collapsed} to={user.role === 'resident' ? '/app/home' : user.role === 'operator' ? '/app/dashboard' : user.role === 'buyer' ? '/app/shop' : '/app/overview'} />
         {onCollapse ? (
-          <button type="button" onClick={onCollapse} className="btn btn-ghost btn-icon hidden lg:inline-flex" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <button type="button" onClick={onCollapse} className="btn btn-ghost btn-icon !h-9 !w-9 hidden shrink-0 lg:inline-flex" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             {collapsed ? <ChevronRight size={17} aria-hidden="true" /> : <ChevronLeft size={17} aria-hidden="true" />}
           </button>
         ) : null}
       </div>
 
-      <nav aria-label="Main navigation" className="scrollbar-thin flex-1 overflow-y-auto px-2.5 py-3">
-        {!collapsed ? <p className="eyebrow mb-2 px-3">{roleLabel(user.role)}</p> : null}
-        <ul className="space-y-1">
+      <nav aria-label="Main navigation" className="scrollbar-thin flex-1 overflow-y-auto px-3 py-4">
+        {!collapsed ? <p className="eyebrow mb-2.5 px-2">{roleLabel(user.role)}</p> : null}
+        <ul className="space-y-1.5">
           {items.map((item) => {
             const active = location.pathname === item.to;
             return (
@@ -94,15 +94,23 @@ function SidebarBody({ collapsed, onNavigate, onCollapse, scope = 'desktop' }) {
                 <NavLink
                   to={item.to}
                   onClick={onNavigate}
-                  className={`nav-item relative ${active ? 'nav-item-active' : ''} ${collapsed ? 'justify-center !px-2' : ''}`}
+                  className={`nav-item ${active ? 'nav-item-active' : ''} ${collapsed ? 'justify-center !px-2' : ''}`}
+                  style={active ? { background: 'transparent', color: 'var(--brand)', fontWeight: 650 } : undefined}
                   title={collapsed ? item.label : undefined}
                   aria-current={active ? 'page' : undefined}
                 >
                   {active && !reduce ? (
-                    <motion.span layoutId={`sidebar-active-${scope}`} className="absolute inset-0 -z-10 rounded-xl" style={{ background: 'var(--brand-soft)' }} transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
+                    <motion.span
+                      layoutId={`sidebar-active-${scope}`}
+                      className="absolute inset-0 rounded-2xl"
+                      style={{ background: 'linear-gradient(135deg, var(--brand-soft), var(--surface-2))', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--brand) 18%, transparent)' }}
+                      transition={{ type: 'spring', stiffness: 520, damping: 40 }}
+                      aria-hidden="true"
+                    />
                   ) : null}
-                  <item.icon size={18} className="shrink-0" aria-hidden="true" />
-                  {!collapsed ? <span className="truncate">{item.label}</span> : <span className="sr-only">{item.label}</span>}
+                  {active && reduce ? <span className="absolute inset-0 rounded-2xl" style={{ background: 'var(--brand-soft)' }} aria-hidden="true" /> : null}
+                  <item.icon size={18} className="relative z-10 shrink-0 transition-transform duration-200" aria-hidden="true" />
+                  {!collapsed ? <span className="relative z-10 truncate">{item.label}</span> : <span className="relative z-10 sr-only">{item.label}</span>}
                 </NavLink>
               </li>
             );
@@ -110,15 +118,22 @@ function SidebarBody({ collapsed, onNavigate, onCollapse, scope = 'desktop' }) {
         </ul>
       </nav>
 
-      <div className="px-3 py-3" style={{ borderTop: '1px solid var(--border)' }}>
+      <div className="px-3 pb-4 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
         {!collapsed ? (
-          <div className="rounded-xl p-3" style={{ background: 'var(--surface-2)' }}>
-            <p className="truncate text-sm font-semibold">{user.name}</p>
-            <p className="truncate text-xs" style={{ color: 'var(--muted)' }}>{user.society?.name || user.organisation || roleLabel(user.role)}</p>
-            {user.householdCode ? <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>Household {user.householdCode}</p> : null}
+          <div className="rounded-2xl p-3" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+            <div className="flex items-center gap-2.5">
+              <span className="avatar-gradient grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-bold">
+                {user.name?.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold leading-tight">{user.name}</p>
+                <p className="truncate text-[11px] leading-tight" style={{ color: 'var(--muted)' }}>{user.society?.name || user.organisation || roleLabel(user.role)}</p>
+              </div>
+            </div>
+            {user.householdCode ? <p className="mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>Household {user.householdCode}</p> : null}
           </div>
         ) : (
-          <div className="mx-auto grid h-9 w-9 place-items-center rounded-xl text-xs font-bold" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }} title={user.name}>
+          <div className="avatar-gradient mx-auto grid h-10 w-10 place-items-center rounded-full text-xs font-bold" title={user.name}>
             {user.name?.slice(0, 1).toUpperCase()}
           </div>
         )}
@@ -208,7 +223,7 @@ export function AppShell() {
       {/* Desktop sidebar */}
       <aside
         className="fixed inset-y-0 left-0 z-40 hidden flex-col lg:flex"
-        style={{ width: collapsed ? 76 : 264, background: 'var(--surface)', borderRight: '1px solid var(--border)', transition: reduce ? 'none' : 'width 220ms ease' }}
+        style={{ width: collapsed ? 76 : 264, background: 'linear-gradient(180deg, var(--surface) 0%, var(--surface) 70%, var(--surface-2) 100%)', borderRight: '1px solid var(--border)', transition: reduce ? 'none' : 'width 240ms cubic-bezier(0.22, 1, 0.36, 1)' }}
       >
         <SidebarBody collapsed={collapsed} onCollapse={() => setCollapsed((c) => !c)} />
       </aside>
@@ -240,23 +255,23 @@ export function AppShell() {
         data-sidebar={collapsed ? 'collapsed' : 'expanded'}
       >
         {/* Top bar */}
-        <header className="sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--surface) 88%, transparent)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', borderBottom: '1px solid var(--border)' }}>
-          <div className="flex h-14 items-center gap-1.5 px-3 sm:gap-2 sm:px-4 lg:px-6">
+        <header className="sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--surface) 82%, transparent)', backdropFilter: 'blur(18px) saturate(1.35)', WebkitBackdropFilter: 'blur(18px) saturate(1.35)', borderBottom: '1px solid color-mix(in srgb, var(--border) 75%, transparent)' }}>
+          <div className="flex h-16 items-center gap-1.5 px-3 sm:gap-2 sm:px-4 lg:px-6">
             <button type="button" className="btn btn-ghost btn-icon lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation menu"><Menu size={19} aria-hidden="true" /></button>
 
-            <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-xs md:flex">
+            <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs md:flex" style={{ background: 'var(--surface-2)' }}>
               <Link to="/" className="hover:underline" style={{ color: 'var(--muted)' }}>CompostIQ</Link>
               <ChevronRight size={13} aria-hidden="true" style={{ color: 'var(--muted)' }} />
               <span style={{ color: 'var(--muted)' }}>{roleLabel(user.role)}</span>
               <ChevronRight size={13} aria-hidden="true" style={{ color: 'var(--muted)' }} />
               <span className="truncate font-semibold" style={{ color: 'var(--text)' }} aria-current="page">{title}</span>
             </nav>
-            <span className="truncate font-heading text-sm font-semibold md:hidden" style={{ color: 'var(--text)' }}>{title}</span>
+            <span className="truncate font-heading text-[15px] font-semibold md:hidden" style={{ color: 'var(--text)' }}>{title}</span>
 
             <div className="flex-1" />
 
             <form role="search" onSubmit={submitSearch} className="relative hidden w-44 md:block xl:w-64">
-              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} aria-hidden="true" />
+              <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted)' }} aria-hidden="true" />
               <input
                 type="search"
                 value={search}
@@ -265,12 +280,13 @@ export function AppShell() {
                 onBlur={() => setTimeout(() => setSearchFocus(false), 120)}
                 placeholder="Search pages…"
                 aria-label="Search pages in your dashboard"
-                className="input !rounded-xl !py-2 !pl-9 !text-xs"
+                className="input !rounded-full !border-transparent !py-2 !pl-9 !text-xs"
+                style={{ background: 'var(--surface-2)' }}
               />
               {searchFocus ? (
-                <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl py-1" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}>
+                <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl py-1.5" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}>
                   {searchResults.length ? searchResults.map((r) => (
-                    <button key={r.to} type="button" onMouseDown={(e) => { e.preventDefault(); navigate(r.to); setSearch(''); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10">
+                    <button key={r.to} type="button" onMouseDown={(e) => { e.preventDefault(); navigate(r.to); setSearch(''); }} className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10">
                       <r.icon size={14} aria-hidden="true" /> {r.label}
                     </button>
                   )) : <p className="px-3 py-2 text-xs" style={{ color: 'var(--muted)' }}>No matching page. Your tabs are listed in the sidebar.</p>}
@@ -305,10 +321,11 @@ export function AppShell() {
                 onClick={() => setProfileOpen((o) => !o)}
                 aria-haspopup="menu"
                 aria-expanded={profileOpen}
-                className="ml-0.5 flex items-center gap-2 rounded-xl px-1.5 py-1.5 transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                className="ml-0.5 flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                style={{ border: '1px solid var(--border)' }}
                 aria-label={`Account menu for ${user.name}`}
               >
-                <span className="grid h-8 w-8 place-items-center rounded-xl text-xs font-bold" style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}>
+                <span className="avatar-gradient grid h-8 w-8 place-items-center rounded-full text-xs font-bold">
                   {user.name?.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="hidden text-left xl:block">
@@ -322,14 +339,14 @@ export function AppShell() {
                 {profileOpen ? (
                   <motion.div
                     role="menu"
-                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                    transition={{ duration: 0.14 }}
-                    className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-2xl"
+                    exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="absolute right-0 top-[calc(100%+10px)] z-50 w-64 overflow-hidden rounded-3xl"
                     style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow)' }}
                   >
-                    <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+                    <div className="px-4 py-3.5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
                       <p className="truncate text-sm font-semibold">{user.name}</p>
                       <p className="truncate text-xs" style={{ color: 'var(--muted)' }}>{roleLabel(user.role)}{user.society?.name ? ` · ${user.society.name}` : ''}</p>
                       {user.householdCode ? <p className="mt-0.5 text-[11px]" style={{ color: 'var(--muted)' }}>Household {user.householdCode}</p> : null}
@@ -354,19 +371,19 @@ export function AppShell() {
           </div>
         </header>
 
-        <main id="main-content" className="page-wrap py-5 sm:py-6" tabIndex={-1}>
+        <main id="main-content" className="page-wrap py-5 sm:py-7" tabIndex={-1}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}
-              initial={reduce ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.22, ease: 'easeOut' }}
+              initial={reduce ? false : { opacity: 0, y: 14, scale: 0.995 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduce ? undefined : { opacity: 0, y: -6, scale: 0.995 }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             >
               <Outlet />
             </motion.div>
           </AnimatePresence>
-          <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 pb-4 text-[11px]" style={{ color: 'var(--muted)' }}>
+          <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t pb-4 pt-5 text-[11px]" style={{ color: 'var(--muted)', borderColor: 'var(--border)' }}>
             <span>CompostIQ · {user.society?.name || (user.role === 'buyer' ? 'Marketplace buyer' : 'Platform administration')}</span>
             <span>{publicConfig.demoMode ? 'Demo mode is on — seeded sample data is labelled Demo data. ' : ''}Estimates are model-based, not measurements.</span>
           </footer>
