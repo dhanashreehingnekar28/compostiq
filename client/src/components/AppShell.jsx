@@ -235,7 +235,10 @@ export function AppShell() {
         ) : null}
       </AnimatePresence>
 
-      <div style={{ paddingLeft: 0 }} className={collapsed ? 'lg:pl-[76px]' : 'lg:pl-[264px]'} data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
+      <div
+        className={`min-w-0 ${collapsed ? 'lg:pl-[76px]' : 'lg:pl-[264px]'} transition-[padding-left] duration-200 ease-out motion-reduce:transition-none`}
+        data-sidebar={collapsed ? 'collapsed' : 'expanded'}
+      >
         {/* Top bar */}
         <header className="sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--surface) 88%, transparent)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', borderBottom: '1px solid var(--border)' }}>
           <div className="flex h-14 items-center gap-1.5 px-3 sm:gap-2 sm:px-4 lg:px-6">
