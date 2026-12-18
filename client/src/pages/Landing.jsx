@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from 'framer-motion';
 import {
   ArrowDown, ArrowRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronDown, Clock, Cpu, Droplets, FileCheck2,
   Gauge as GaugeIcon, Leaf, Lock, Menu, Moon, Package, QrCode, Recycle, Scale, ScanLine, ShieldCheck, ShoppingBag,
@@ -184,6 +184,24 @@ function LandingNav({ theme, toggleTheme }) {
 }
 
 /* --------------------------- Scroll reveal helper ------------------------ */
+function ScrollProgressBar() {
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 260, damping: 32, restDelta: 0.001 });
+  if (reduce) return null;
+  return (
+    <motion.div
+      aria-hidden="true"
+      className="fixed inset-x-0 top-0 z-[60] h-[3px] origin-left"
+      style={{
+        scaleX,
+        background: 'linear-gradient(90deg, #2f9a5f 0%, #a9e53f 60%, #d8f9a0 100%)',
+        boxShadow: '0 0 12px rgba(169, 229, 63, 0.55)',
+      }}
+    />
+  );
+}
+
 function Reveal({ children, delay = 0, className = '', as = 'div' }) {
   const reduce = useReducedMotion();
   const M = motion[as] || motion.div;
@@ -792,28 +810,66 @@ export function LandingPage() {
   return (
     <div className="min-h-screen overflow-x-hidden" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-full focus:px-4 focus:py-2 focus:text-sm focus:font-semibold" style={{ background: 'var(--brand)', color: 'var(--brand-contrast)' }}>Skip to main content</a>
+      <ScrollProgressBar />
       <LandingNav theme={theme} toggleTheme={toggleTheme} />
 
       <main id="main">
         {/* Hero */}
         <section className="relative px-3 pt-3 sm:px-5 sm:pt-4" aria-labelledby="hero-title">
           <div className="hero-shell relative overflow-hidden rounded-[30px] sm:rounded-[42px]">
-            <div className="grid-bg-dark hero-rings pointer-events-none absolute inset-0 opacity-80" aria-hidden="true" />
-            <div className="pointer-events-none absolute -left-24 top-1/3 h-80 w-80 rounded-full opacity-30 blur-3xl" style={{ background: '#2f9a5f' }} aria-hidden="true" />
-            <div className="pointer-events-none absolute -right-20 -top-24 h-96 w-96 rounded-full opacity-25 blur-3xl" style={{ background: '#a9e53f' }} aria-hidden="true" />
+            {/* Full-bleed background video */}
+            <video
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+              src="/hero-bg.mp4"
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              aria-hidden="true"
+            />
+            {/* Professional dark-emerald scrim for crisp text contrast */}
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(135deg, rgba(7, 22, 14, 0.86) 0%, rgba(11, 34, 21, 0.72) 52%, rgba(7, 20, 13, 0.9) 100%)',
+              }}
+              aria-hidden="true"
+            />
+            <div className="grid-bg-dark hero-rings pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
+            <motion.div
+              className="pointer-events-none absolute -left-24 top-1/3 h-80 w-80 rounded-full opacity-30 blur-3xl"
+              style={{ background: '#2f9a5f' }}
+              animate={reduce ? undefined : { y: [0, -24, 0], x: [0, 14, 0], scale: [1, 1.08, 1] }}
+              transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
+              aria-hidden="true"
+            />
+            <motion.div
+              className="pointer-events-none absolute -right-20 -top-24 h-96 w-96 rounded-full opacity-25 blur-3xl"
+              style={{ background: '#a9e53f' }}
+              animate={reduce ? undefined : { y: [0, 22, 0], x: [0, -16, 0], scale: [1, 1.06, 1] }}
+              transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
+              aria-hidden="true"
+            />
 
             <div className="page-wrap relative grid items-center gap-12 pb-20 pt-28 sm:pt-32 lg:grid-cols-[1.06fr_0.94fr] lg:gap-10 lg:pb-28 lg:pt-40">
               <div className="max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-wide" style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)', color: 'var(--on-ink-soft)' }}>
+                <motion.div
+                  className="flex flex-wrap items-center gap-2"
+                  initial={reduce ? false : { opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <span className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-semibold tracking-wide" style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)', color: 'var(--on-ink-soft)', backdropFilter: 'blur(8px)' }}>
                     <Recycle size={13} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Smart-bin composting for housing societies
                   </span>
                   {publicConfig.demoMode ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold" style={{ background: 'rgba(169,229,63,0.16)', color: '#d8f9a0', border: '1px solid rgba(169,229,63,0.32)' }}>
+                    <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold" style={{ background: 'rgba(169,229,63,0.16)', color: '#d8f9a0', border: '1px solid rgba(169,229,63,0.32)', backdropFilter: 'blur(8px)' }}>
                       <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} /> Demo mode
                     </span>
                   ) : null}
-                </div>
+                </motion.div>
 
                 <motion.h1
                   id="hero-title"
