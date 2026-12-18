@@ -16,6 +16,7 @@ import buyerRouter from './routes/buyer.js';
 import platformRouter from './routes/platform.js';
 import deviceRouter from './routes/device.js';
 import notificationsRouter from './routes/notifications.js';
+import assistantRouter from './routes/assistant.js';
 import { shopRouter, cartRouter, wishlistRouter, ordersRouter } from './routes/shop.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/notifications', notificationsRouter);
+  app.use('/api/assistant', assistantRouter);
   app.use('/api/resident', residentRouter);
   app.use('/api/operator', operatorRouter);
   app.use('/api/society', societyRouter);

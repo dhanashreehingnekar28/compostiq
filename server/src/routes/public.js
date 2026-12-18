@@ -13,6 +13,7 @@ router.get('/config', (_req, res) => {
     appName: 'CompostIQ',
     demoMode: config.demoMode,
     simulatorEnabled: config.enableSimulator,
+    assistantEnabled: Boolean(config.groqApiKey),
   });
 });
 

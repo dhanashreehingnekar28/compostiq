@@ -13,6 +13,7 @@ import { ConfirmDialog } from './ui/index.jsx';
 import { CartDrawer } from './CartDrawer.jsx';
 import { NotificationButton, NotificationsPanel } from './NotificationsPanel.jsx';
 import { PasswordModal, PrivacyDrawer } from './Modals.jsx';
+import { AssistantWidget } from './AssistantWidget.jsx';
 import { useClickOutside } from '../lib/hooks.js';
 
 export const NAV_BY_ROLE = {
@@ -381,6 +382,7 @@ export function AppShell() {
         message="Your refresh session will be revoked on this device."
         confirmLabel="Sign out"
       />
+      <AssistantWidget pageTitle={title} />
     </div>
   );
 }

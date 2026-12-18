@@ -103,6 +103,10 @@ node src/seed.js --force
 | `REFRESH_TOKEN_DAYS` | `7` | Refresh cookie lifetime in days. |
 | `SIMULATION_INTERVAL_MS` | `5000` | Simulator tick interval. |
 | `SEED_DEMO_PASSWORD` | `Demo@1234` | Password for seeded demo accounts. Change it before sharing a demo. |
+| `GROQ_API_KEY` | empty (assistant disabled) | Server-side key for the role-based in-app assistant. Leave empty to show the assistant as unavailable. Never commit it. |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Chat model on the OpenAI-compatible Groq endpoint. |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Base URL of the OpenAI-compatible chat completions endpoint. |
+| `ASSISTANT_RATE_LIMIT_MAX` | `30` | Per-user assistant requests allowed per 10 minutes. |
 
 No ESP32 keys belong in `.env`. Each device gets its own key, shown once on
 registration/rotation in **Platform Admin → Network**, and stored only as a
@@ -144,6 +148,27 @@ Accounts shown with “—” have no demo e-mail; sign in with their phone numb
 
 Role checks and society isolation are enforced on the server for every route,
 not only hidden in the UI.
+
+### Role-based assistant (Groq)
+
+Every signed-in role has an "Ask assistant" button in the bottom-right corner
+that opens a role-specific helper — Resident, Operator, Society Admin, Buyer or
+Platform Admin. The chat request goes to `POST /api/assistant/chat` (auth
+required, per-user rate limited, validated with zod). The server builds the
+system prompt from the authenticated user's role, society name and (for
+residents) household code; the browser cannot supply its own system message.
+The provider call is made server-side with `GROQ_API_KEY`, and the key never
+reaches the browser.
+
+Guardrails in the prompt: read-only guidance (no actions or actuator control),
+role-appropriate tab and button instructions, no invented live numbers or fixed
+limits, predictions described as estimates, demo data labelled, no nutrient /
+organic / edible-crop claims without a lab report, Fertiliser Control Order
+note, and no disclosure of secrets or other users/societies. If
+`GROQ_API_KEY` is empty the endpoint returns `503` and the panel shows an
+"not configured" notice; provider errors are mapped to friendly `429/502/504`
+messages. The model can still make mistakes, so the panel carries a short
+disclaimer.
 
 ---
 
@@ -298,6 +323,15 @@ Implements the deposit handshake and actuator control for a real bin:
   `AUTO_SEED=false` for production, and replace `SEED_DEMO_PASSWORD`.
 - The public passport page is read-only and contains no personal data; the
   seeded passport samples are demo batches.
+- **AI assistant:** replies come from a third-party LLM (Groq) and may be wrong
+  or incomplete. The assistant is read-only, cannot see live readings, totals
+  or orders, and refuses actions; it points users to the relevant tab. Set
+  `GROQ_API_KEY` only in `server/.env` (or your deployment secret store). If a
+  key is ever shared in chat, logs or a ticket, rotate it in the provider
+  console. Requests leave the CompostIQ server to the provider with the user's
+  name, role, society name, household code, current tab and chat messages —
+  nothing else from the database is sent. Rate limit defaults to 30 requests
+  per user per 10 minutes.
 - Notifications/polling and the simulator run in-process in the single Express
   server; for multiple server instances you would need a shared scheduler.
 - `client/dist` is build output and is gitignored; run `npm run build` after client changes.
