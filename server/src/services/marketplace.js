@@ -3,6 +3,7 @@ import { Batch, Cart, Deposit, Listing, Order, Review, Society, User, Wishlist }
 import { round } from '../utils.js';
 import { distanceFromUser, getSettings } from './core.js';
 import { computeQuality, curingDaysOf, isBatchListable } from './estimates.js';
+import { serializeLabReport } from './labReports.js';
 
 export async function ratingMapForSellers(sellerIds) {
   const ids = [...new Set(sellerIds.map(String))].map((id) => new mongoose.Types.ObjectId(id));
@@ -200,9 +201,10 @@ export async function buyerMatchesForBatch({ batch, settings = null, limit = 5 }
   const flagged = verified.filter((d) => d.contaminationFlag || d.status === 'flagged');
   const contaminationRatio = verified.length ? flagged.length / verified.length : 0;
   const quality = computeQuality(b, { settings: cfg, contaminationRatio });
-  const hasLabReport = Boolean(b.labReport && (typeof b.labReport !== 'object' || Object.keys(b.labReport).length));
+  const labReport = serializeLabReport(b.labReport);
+  const hasLabReport = Boolean(labReport);
   const labReportData = hasLabReport
-    ? { label: 'Lab report', value: 'On record', source: 'Lab report attached to this batch' }
+    ? { label: 'Lab report', value: `On record — ${labReport.reportNumber} (${labReport.labName})`, source: 'Lab report attached to this batch' }
     : { label: 'Lab report', value: 'Not on record', source: 'No lab report is attached to this batch' };
 
   const society = await Society.findById(b.societyId).lean();
@@ -271,7 +273,7 @@ export async function buyerMatchesForBatch({ batch, settings = null, limit = 5 }
       `Batch record: ${round(curingDays, 1)} curing days, ${(contaminationRatio * 100).toFixed(1)}% flagged verified deposits, indicative quality ${quality.score}/100.`
     );
     reasonParts.push(hasLabReport
-      ? 'A lab report is attached to this batch.'
+      ? `Lab report ${labReport.reportNumber} from ${labReport.labName} is attached to this batch and is cited only as recorded there.`
       : 'No lab report is on record, so no nutrient, organic or edible-crop claim is made.');
 
     const data = [
@@ -316,6 +318,9 @@ export async function buyerMatchesForBatch({ batch, settings = null, limit = 5 }
     indicative: true,
     label: 'Estimate / Indicative',
     availableKg,
+    labReport: hasLabReport
+      ? { labName: labReport.labName, reportNumber: labReport.reportNumber, reportedAt: labReport.reportedAt }
+      : null,
     generatedAt: new Date(),
     priceSuggestion: {
       ...quality.priceSuggestion,
@@ -324,7 +329,7 @@ export async function buyerMatchesForBatch({ batch, settings = null, limit = 5 }
       reasons: quality.priceSuggestion.reasons,
     },
     buyers: matchRows.slice(0, limit),
-    note: 'Buyer matches are indicative estimates from recorded data only (order history, default address coordinates when present, available stock and batch records). They are not a demand forecast or a sales commitment. Missing data is listed per buyer.',
+    note: 'Buyer matches are indicative estimates from recorded data only (order history, default address coordinates when present, available stock and batch records). They are not a demand forecast or a sales commitment. Missing data is listed per buyer. A lab report is cited only when one is attached to the batch.',
   };
 }
 

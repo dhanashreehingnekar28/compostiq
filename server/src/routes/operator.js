@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'node:fs/promises';
 import QRCode from 'qrcode';
 import {
   Alert,
@@ -44,6 +45,13 @@ import {
 } from '../services/operations.js';
 import { performStir, stirBlockReason } from '../services/stirring.js';
 import { buyerMatchesForBatch } from '../services/marketplace.js';
+import {
+  deleteLabReportFile,
+  labReportFilePath,
+  parseLabReportInput,
+  saveLabReportFile,
+  serializeLabReport,
+} from '../services/labReports.js';
 
 const router = express.Router();
 router.use(authRequired, requireRole('operator'));
@@ -204,6 +212,7 @@ async function buildBatchDetail(batch, settings) {
     estimates: { maturity, output },
     quality: { score: quality.score, summary: quality.qualitySummary, maturityLabel: quality.maturityLabel, priceSuggestion: quality.priceSuggestion },
     intendedUse: intended,
+    labReport: serializeLabReport(b.labReport),
     listable: isBatchListable(b, settings),
     latestReading: latest ? { temperature: latest.temperature, moisture: latest.moisture, weightKg: latest.weightKg, timestamp: latest.timestamp, source: latest.source, demo: latest.demo } : null,
     actions: { nextStage, canAdvance: Boolean(nextStage) && !b.harvest, canInspect, canHarvest, canPack, canPackKg: unpackedKg },
@@ -490,6 +499,103 @@ router.get('/batches/:batchId/buyer-matches', asyncHandler(async (req, res) => {
   const batch = await Batch.findOne({ societyId: req.user.societyId, batchId: String(req.params.batchId) });
   if (!batch) throw new HttpError(404, 'Batch not found in your society');
   res.json({ matches: await buyerMatchesForBatch({ batch, settings }) });
+}));
+
+/* ------------------------------ Lab report ------------------------------ */
+
+router.put('/batches/:batchId/lab-report', asyncHandler(async (req, res) => {
+  const batch = await Batch.findOne({ societyId: req.user.societyId, batchId: String(req.params.batchId) });
+  if (!batch) throw new HttpError(404, 'Batch not found in your society');
+  if (!batch.harvest) throw new HttpError(409, 'A lab report can be attached once the batch is harvested');
+  const input = parseLabReportInput(req.body);
+  const oldFile = batch.labReport?.file ? batch.labReport.file.toObject?.() || batch.labReport.file : null;
+  const savedFile = await saveLabReportFile(input.file);
+  const now = new Date();
+  try {
+    batch.labReport = {
+      labName: input.labName,
+      reportNumber: input.reportNumber,
+      reportedAt: input.reportedAt,
+      sampleDate: input.sampleDate,
+      summary: input.summary,
+      parameters: input.parameters,
+      file: savedFile,
+      uploadedBy: req.user._id,
+      uploadedByName: req.user.name,
+      uploadedAt: now,
+    };
+    batch.events.push({
+      type: 'lab_report',
+      title: `Lab report attached: ${input.reportNumber} (${input.labName})`,
+      at: now,
+      by: req.user._id,
+      byName: req.user.name,
+      data: { labName: input.labName, reportNumber: input.reportNumber, reportedAt: input.reportedAt },
+    });
+    await batch.save();
+  } catch (err) {
+    await deleteLabReportFile(savedFile).catch(() => {});
+    throw err;
+  }
+  if (oldFile) await deleteLabReportFile(oldFile).catch(() => {});
+  await writeAudit({
+    req,
+    action: 'batch.lab_report_attach',
+    targetType: 'Batch',
+    targetId: batch._id,
+    details: {
+      batchId: batch.batchId,
+      labName: input.labName,
+      reportNumber: input.reportNumber,
+      fileName: savedFile.originalName,
+      sizeBytes: savedFile.sizeBytes,
+    },
+  });
+  res.json({ batch: await buildBatchDetail(batch, await getSettings()) });
+}));
+
+router.delete('/batches/:batchId/lab-report', asyncHandler(async (req, res) => {
+  const batch = await Batch.findOne({ societyId: req.user.societyId, batchId: String(req.params.batchId) });
+  if (!batch) throw new HttpError(404, 'Batch not found in your society');
+  if (!batch.labReport) throw new HttpError(404, 'No lab report is attached to this batch');
+  const removed = batch.labReport.toObject ? batch.labReport.toObject() : batch.labReport;
+  const now = new Date();
+  batch.labReport = null;
+  batch.events.push({
+    type: 'lab_report_removed',
+    title: `Lab report removed: ${removed.reportNumber} (${removed.labName})`,
+    at: now,
+    by: req.user._id,
+    byName: req.user.name,
+    data: { labName: removed.labName, reportNumber: removed.reportNumber },
+  });
+  await batch.save();
+  if (removed.file) await deleteLabReportFile(removed.file).catch(() => {});
+  await writeAudit({
+    req,
+    action: 'batch.lab_report_remove',
+    targetType: 'Batch',
+    targetId: batch._id,
+    details: { batchId: batch.batchId, labName: removed.labName, reportNumber: removed.reportNumber },
+  });
+  res.json({ batch: await buildBatchDetail(batch, await getSettings()) });
+}));
+
+router.get('/batches/:batchId/lab-report/file', asyncHandler(async (req, res) => {
+  const batch = await Batch.findOne({ societyId: req.user.societyId, batchId: String(req.params.batchId) }).lean();
+  if (!batch) throw new HttpError(404, 'Batch not found in your society');
+  const file = batch.labReport?.file;
+  const filePath = labReportFilePath(file);
+  if (!filePath) throw new HttpError(404, 'No lab report file is attached to this batch');
+  try {
+    await fs.access(filePath);
+  } catch {
+    throw new HttpError(404, 'Lab report file is missing from storage');
+  }
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Content-Disposition', `inline; filename="${String(file.originalName || 'lab-report').replace(/"/g, '')}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.sendFile(filePath);
 }));
 
 router.post('/batches', asyncHandler(async (req, res) => {

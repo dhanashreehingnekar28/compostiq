@@ -10,6 +10,7 @@ coverage/
 playwright-report/
 test-results/
 screenshots/
+server/uploads/
 
 # ESP32 firmware: never commit real credentials or build output
 firmware/**/secrets.h

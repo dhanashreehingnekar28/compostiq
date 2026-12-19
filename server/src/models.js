@@ -186,6 +186,44 @@ const correctionSchema = new Schema({
   byName: { type: String, default: '' },
 });
 
+const labReportParameterSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    value: { type: String, required: true, trim: true },
+    unit: { type: String, default: '', trim: true },
+    method: { type: String, default: '', trim: true },
+  },
+  { _id: false }
+);
+
+const labReportFileSchema = new Schema(
+  {
+    storedName: { type: String, required: true },
+    originalName: { type: String, required: true },
+    mimeType: { type: String, required: true },
+    sizeBytes: { type: Number, required: true, min: 1 },
+  },
+  { _id: false }
+);
+
+// Structured lab report attached to a batch by the Processing Operator. Nutrient,
+// organic or edible-crop claims may only cite values recorded here.
+const labReportSchema = new Schema(
+  {
+    labName: { type: String, required: true, trim: true },
+    reportNumber: { type: String, required: true, trim: true },
+    reportedAt: { type: Date, required: true },
+    sampleDate: { type: Date, default: null },
+    summary: { type: String, default: '', trim: true },
+    parameters: { type: [labReportParameterSchema], default: [] },
+    file: { type: labReportFileSchema, required: true },
+    uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    uploadedByName: { type: String, default: '' },
+    uploadedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const batchSchema = new Schema(
   {
     batchId: { type: String, required: true, unique: true },
@@ -211,6 +249,7 @@ const batchSchema = new Schema(
       inspectedAt: { type: Date, default: null },
       byName: { type: String, default: '' },
     },
+    labReport: { type: labReportSchema, default: null },
     harvest: { type: harvestSchema, default: null },
     // Inventory accounting (starts at 0; stock enters when bags are packed).
     totalPackedKg: { type: Number, default: 0 },

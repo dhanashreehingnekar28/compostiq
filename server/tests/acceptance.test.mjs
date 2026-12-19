@@ -5,7 +5,10 @@
  */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/compostiq_test';
@@ -15,12 +18,13 @@ process.env.ENABLE_SIMULATOR = 'false';
 process.env.AUTO_SEED = 'true';
 process.env.AUTH_RATE_LIMIT_MAX = '2000';
 process.env.SEED_DEMO_PASSWORD = 'Demo@1234';
+process.env.LAB_REPORTS_DIR = path.join(os.tmpdir(), `compostiq-test-lab-reports-${process.pid}`);
 
 const mongoose = (await import('mongoose')).default;
 const { connectDb } = await import('../src/db.js');
 const { createApp } = await import('../src/app.js');
 const { seedDatabase } = await import('../src/seed.js');
-const { Device, Batch, Listing, Order, User, Household, Deposit, SensorReading, Alert, Society } = await import('../src/models.js');
+const { Device, Batch, Listing, Order, User, Household, Deposit, SensorReading, Alert, Society, AuditLog } = await import('../src/models.js');
 const { processReading } = await import('../src/services/operations.js');
 const { getSettings } = await import('../src/services/core.js');
 const { autoStirTick } = await import('../src/services/stirring.js');
@@ -74,6 +78,7 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   await mongoose.disconnect();
+  await fs.rm(process.env.LAB_REPORTS_DIR, { recursive: true, force: true }).catch(() => {});
 });
 
 test('demo login issues an access token and an httpOnly refresh cookie', async () => {
@@ -1127,4 +1132,133 @@ test('readings expose live-hardware vs simulated source and last hardware readin
   assert.equal(simControls.json.device.simulation, true);
   assert.equal(simControls.json.latestReading.source, 'simulated');
   assert.equal(simControls.json.device.lastHardwareReadingAt, null);
+});
+
+test('lab report schema and upload flow attach a validated file and matching cites it only when present', async () => {
+  const operator = await login('operator');
+  const society = await login('society_admin');
+  const resident = await login('resident');
+  const buyer = await login('buyer');
+  const today = new Date().toISOString().slice(0, 10);
+  const pdfBase64 = Buffer.from('%PDF-1.4\n% Demo test lab report\n1 0 obj\n<<>>\nendobj\n').toString('base64');
+  const goodBody = {
+    labName: 'Demo Test Labs',
+    reportNumber: 'LAB-TEST-001',
+    reportedAt: today,
+    sampleDate: today,
+    summary: 'Lab summary recorded exactly as printed in the test report. (Demo test data)',
+    parameters: [
+      { name: 'Organic carbon', value: '1.8', unit: '%', method: 'Walkley-Black' },
+      { name: 'pH', value: 7.2, unit: '', method: '' },
+    ],
+    file: { fileName: 'lab-report.pdf', mimeType: 'application/pdf', dataBase64: pdfBase64 },
+  };
+
+  // Only the Processing Operator can attach/remove, and only after harvest.
+  const deniedSociety = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: society.accessToken, body: goodBody });
+  assert.equal(deniedSociety.status, 403);
+  const deniedResident = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: resident.accessToken, body: goodBody });
+  assert.equal(deniedResident.status, 403);
+  const notHarvested = await api('PUT', '/api/operator/batches/B-2026-014/lab-report', { token: operator.accessToken, body: goodBody });
+  assert.equal(notHarvested.status, 409);
+
+  // Invalid uploads are rejected by the server.
+  const missingFile = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: { ...goodBody, file: undefined } });
+  assert.equal(missingFile.status, 422);
+  const wrongType = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: { ...goodBody, file: { ...goodBody.file, mimeType: 'text/plain' } } });
+  assert.equal(wrongType.status, 422);
+  const mismatch = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: { ...goodBody, file: { ...goodBody.file, mimeType: 'image/png' } } });
+  assert.equal(mismatch.status, 422);
+  const badBase64 = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: { ...goodBody, file: { ...goodBody.file, dataBase64: 'not-base64!!!' } } });
+  assert.equal(badBase64.status, 422);
+  const futureDate = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: { ...goodBody, reportedAt: '2099-01-01' } });
+  assert.equal(futureDate.status, 422);
+  const badParam = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: { ...goodBody, parameters: [{ name: '', value: '1' }] } });
+  assert.equal(badParam.status, 422);
+
+  // Attach a valid report.
+  const attached = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: goodBody });
+  assert.equal(attached.status, 200, attached.text);
+  const report = attached.json.batch.labReport;
+  assert.ok(report, 'batch detail returns the structured lab report');
+  assert.equal(report.labName, 'Demo Test Labs');
+  assert.equal(report.reportNumber, 'LAB-TEST-001');
+  assert.equal(report.parameters.length, 2);
+  assert.equal(report.parameters[1].value, '7.2');
+  assert.equal(report.file.originalName, 'lab-report.pdf');
+  assert.equal(report.file.mimeType, 'application/pdf');
+  assert.ok(report.file.sizeBytes > 0);
+  assert.equal('storedName' in report.file, false, 'storage path is never exposed');
+  assert.equal('storedName' in report, false);
+  assert.equal(report.uploadedByName, 'Rahul Patil');
+  assert.ok(attached.json.batch.events.some((e) => e.type === 'lab_report' && /LAB-TEST-001/.test(e.title)));
+
+  // Inventory and buyer matching cite the report.
+  const inv = await api('GET', '/api/society/inventory', { token: society.accessToken });
+  const invRow = inv.json.batches.find((b) => b.batchId === 'B-2026-012');
+  assert.equal(invRow.labReport.reportNumber, 'LAB-TEST-001');
+  const matches = await api('GET', '/api/society/inventory/B-2026-012/buyer-matches', { token: society.accessToken });
+  assert.equal(matches.status, 200, matches.text);
+  assert.equal(matches.json.matches.labReport.reportNumber, 'LAB-TEST-001');
+  const top = matches.json.matches.buyers[0];
+  const labPoint = top.data.find((d) => d.label === 'Lab report');
+  assert.match(labPoint.value, /On record — LAB-TEST-001 \(Demo Test Labs\)/);
+  assert.match(top.reason, /Lab report LAB-TEST-001 from Demo Test Labs/);
+  assert.equal(top.missing.includes('No lab report on record for this batch'), false);
+
+  // The uploaded file is downloadable by signed-in staff of the society only.
+  const opFile = await fetch(`${baseUrl}/api/operator/batches/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${operator.accessToken}` } });
+  assert.equal(opFile.status, 200);
+  assert.match(opFile.headers.get('content-type') || '', /application\/pdf/);
+  assert.match(await opFile.text(), /%PDF-1\.4/);
+  const socFile = await fetch(`${baseUrl}/api/society/inventory/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${society.accessToken}` } });
+  assert.equal(socFile.status, 200);
+  const buyerFile = await fetch(`${baseUrl}/api/operator/batches/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${buyer.accessToken}` } });
+  assert.equal(buyerFile.status, 403);
+  const anonFile = await fetch(`${baseUrl}/api/society/inventory/B-2026-012/lab-report/file`);
+  assert.equal(anonFile.status, 401);
+
+  // Audit trail records the attach.
+  const audit = await AuditLog.findOne({ action: 'batch.lab_report_attach', 'details.reportNumber': 'LAB-TEST-001' }).lean();
+  assert.ok(audit, 'lab report attach is audit-logged');
+
+  // Replace with a PNG report: matching now cites the new report and old file is removed.
+  const firstStored = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
+  assert.ok(firstStored.labReport?.file?.storedName);
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00]);
+  const replaced = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', {
+    token: operator.accessToken,
+    body: {
+      ...goodBody,
+      reportNumber: 'LAB-TEST-002',
+      summary: '',
+      parameters: [],
+      file: { fileName: 'lab-report.png', mimeType: 'image/png', dataBase64: pngBytes.toString('base64') },
+    },
+  });
+  assert.equal(replaced.status, 200, replaced.text);
+  assert.equal(replaced.json.batch.labReport.reportNumber, 'LAB-TEST-002');
+  assert.equal(replaced.json.batch.labReport.parameters.length, 0);
+  const replacedStored = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
+  assert.notEqual(replacedStored.labReport.file.storedName, firstStored.labReport.file.storedName);
+  await assert.rejects(fs.access(path.join(process.env.LAB_REPORTS_DIR, firstStored.labReport.file.storedName)), /ENOENT/);
+
+  // Remove the report: matching returns to the honest "Not on record" state.
+  const removed = await api('DELETE', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken });
+  assert.equal(removed.status, 200, removed.text);
+  assert.equal(removed.json.batch.labReport, null);
+  assert.ok(removed.json.batch.events.some((e) => e.type === 'lab_report_removed' && /LAB-TEST-002/.test(e.title)));
+  await assert.rejects(fs.access(path.join(process.env.LAB_REPORTS_DIR, replacedStored.labReport.file.storedName)), /ENOENT/);
+  const matchesAfter = await api('GET', '/api/society/inventory/B-2026-012/buyer-matches', { token: society.accessToken });
+  assert.equal(matchesAfter.json.matches.labReport, null);
+  const topAfter = matchesAfter.json.matches.buyers[0];
+  assert.match(topAfter.data.find((d) => d.label === 'Lab report').value, /Not on record/);
+  assert.match(topAfter.reason, /No lab report is on record/);
+  assert.ok(topAfter.missing.includes('No lab report on record for this batch'));
+  const fileAfter = await fetch(`${baseUrl}/api/operator/batches/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${operator.accessToken}` } });
+  assert.equal(fileAfter.status, 404);
+  const removeAgain = await api('DELETE', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken });
+  assert.equal(removeAgain.status, 404);
+  const removeDenied = await api('DELETE', '/api/operator/batches/B-2026-012/lab-report', { token: society.accessToken });
+  assert.equal(removeDenied.status, 403);
 });

@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity, ArrowLeft, ArrowRight, BarChart3, CalendarDays, CheckCircle2, ChevronRight, Clock, Copy, Cpu, Droplets,
-  Eye, EyeOff, FileCheck2, History, Leaf, Package, Plus, QrCode, RefreshCw, Recycle, Scale, ShieldAlert, ShieldCheck,
+  Eye, EyeOff, FileCheck2, FileText, FlaskConical, History, Leaf, Package, Plus, QrCode, RefreshCw, Recycle, Scale, ShieldAlert, ShieldCheck,
   ShoppingBag, Sparkles, Star, Store, Thermometer, Trash2, TriangleAlert, Truck, UserPlus, Users, Wallet, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
-import { get, post, put, del, errorMessage } from '../lib/api.js';
+import { get, post, put, del, downloadFile, errorMessage } from '../lib/api.js';
 import { useAsync, useDocumentTitle, usePolling } from '../lib/hooks.js';
 import { kg, money, fmtDate, fmtDateTime, fmtTime, relativeTime, countdown, titleCase, statusTone, num } from '../lib/format.js';
 import {
@@ -761,6 +761,12 @@ export function SocietyStore() {
   const chosenBatch = reuseForm.batchId || (listable[0]?.batchId || '');
   const chosenInfo = listable.find((b) => b.batchId === chosenBatch);
 
+  const downloadLabReport = async (batchId, fileName) => {
+    try {
+      await downloadFile(`/society/inventory/${encodeURIComponent(batchId)}/lab-report/file`, fileName || 'lab-report');
+    } catch (err) { toast(errorMessage(err), 'error'); }
+  };
+
   const submitReuse = async () => {
     setReuseErr('');
     const quantityKg = Number(reuseForm.quantityKg);
@@ -856,6 +862,19 @@ export function SocietyStore() {
                             </ul>
                           </div>
                         ) : null}
+                        {b.labReport ? (
+                          <div className="mt-2 rounded-xl px-3 py-2.5 text-xs" style={{ background: 'var(--surface)' }}>
+                            <p className="flex flex-wrap items-center gap-1.5 font-semibold"><FlaskConical size={13} aria-hidden="true" /> Lab report: {b.labReport.reportNumber} <Badge tone="green">On record</Badge></p>
+                            <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-2)' }}>
+                              {b.labReport.labName} · reported {fmtDate(b.labReport.reportedAt)}{b.labReport.sampleDate ? ` · sampled ${fmtDate(b.labReport.sampleDate)}` : ''}{b.labReport.parameters?.length ? ` · ${b.labReport.parameters.length} recorded parameter${b.labReport.parameters.length === 1 ? '' : 's'}` : ''}
+                            </p>
+                            <button type="button" className="link mt-1 inline-flex items-center gap-1 text-xs" onClick={() => downloadLabReport(b.batchId, b.labReport.file?.originalName)}>
+                              <FileText size={13} aria-hidden="true" /> Open lab report file
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>Lab report: not on record. No nutrient, organic or edible-crop claim is made and buyer matching cites a report only when one is attached.</p>
+                        )}
                         {b.passportToken ? <Link to={`/passport/${b.passportToken}`} target="_blank" rel="noopener noreferrer" className="link mt-2.5 inline-flex items-center gap-1 text-xs"><QrCode size={13} aria-hidden="true" /> Public batch passport</Link> : null}
                       </div>
                     ))}

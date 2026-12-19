@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertTriangle, ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, ChevronRight, Clock, Cpu, Droplets,
-  FileCheck2, Flame, FlaskConical, Gauge as GaugeIcon, History, Layers, Leaf, ListChecks, Package, Plus, Printer,
-  QrCode, RefreshCw, RotateCcw, Scale, ShieldAlert, ShieldCheck, Sparkles, Thermometer, Timer, TriangleAlert,
-  Waves, Weight, Wind, Wrench, X,
+  FileCheck2, FileText, Flame, FlaskConical, Gauge as GaugeIcon, History, Layers, Leaf, ListChecks, Package, Plus, Printer,
+  QrCode, RefreshCw, RotateCcw, Scale, ShieldAlert, ShieldCheck, Sparkles, Thermometer, Timer, Trash2, TriangleAlert,
+  Upload, Waves, Weight, Wind, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
-import { get, post, errorMessage } from '../lib/api.js';
+import { get, post, put, del, downloadFile, errorMessage } from '../lib/api.js';
 import { useAsync, useCountdown, useDocumentTitle, usePolling } from '../lib/hooks.js';
 import { kg, fmtDate, fmtDateTime, fmtTime, relativeTime, countdown, titleCase, statusTone, num } from '../lib/format.js';
 import {
@@ -1060,6 +1060,259 @@ function PackResultModal({ open, onClose, result }) {
   );
 }
 
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Could not read the selected file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+const LAB_FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+const LAB_FILE_MAX_BYTES = 3 * 1024 * 1024;
+const blankParam = () => ({ name: '', value: '', unit: '', method: '' });
+
+function LabReportSection({ batch, onChanged }) {
+  const { toast } = useApp();
+  const report = batch.labReport;
+  const [open, setOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [form, setForm] = useState({ labName: '', reportNumber: '', reportedAt: '', sampleDate: '', summary: '', parameters: [blankParam()] });
+  const [file, setFile] = useState(null);
+
+  const openModal = () => {
+    setForm({
+      labName: '',
+      reportNumber: '',
+      reportedAt: new Date().toISOString().slice(0, 10),
+      sampleDate: '',
+      summary: '',
+      parameters: [blankParam()],
+    });
+    setFile(null);
+    setErr('');
+    setOpen(true);
+  };
+
+  const setParam = (idx, key, value) => setForm((f) => ({
+    ...f,
+    parameters: f.parameters.map((p, i) => (i === idx ? { ...p, [key]: value } : p)),
+  }));
+  const addParam = () => setForm((f) => ({ ...f, parameters: [...f.parameters, blankParam()] }));
+  const removeParam = (idx) => setForm((f) => ({ ...f, parameters: f.parameters.length > 1 ? f.parameters.filter((_, i) => i !== idx) : [blankParam()] }));
+
+  const onPickFile = (e) => {
+    const picked = e.target.files?.[0] || null;
+    if (!picked) { setFile(null); return; }
+    if (!LAB_FILE_TYPES.includes(picked.type)) {
+      setFile(null);
+      setErr('Lab report must be a PDF, PNG or JPEG file.');
+      e.target.value = '';
+      return;
+    }
+    if (picked.size > LAB_FILE_MAX_BYTES) {
+      setFile(null);
+      setErr('Lab report file must be 3 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+    setErr('');
+    setFile(picked);
+  };
+
+  const doSubmit = async () => {
+    setErr('');
+    if (form.labName.trim().length < 2) { setErr('Enter the laboratory name (at least 2 characters).'); return; }
+    if (!form.reportNumber.trim()) { setErr('Enter the report number printed on the lab report.'); return; }
+    if (!form.reportedAt || Number.isNaN(Date.parse(form.reportedAt))) { setErr('Enter a valid report date.'); return; }
+    if (!file) { setErr('Choose the lab report file (PDF, PNG or JPEG).'); return; }
+    const filled = form.parameters.filter((p) => p.name.trim() || p.value.trim() || p.unit.trim() || p.method.trim());
+    if (filled.some((p) => !p.name.trim() || !p.value.trim())) {
+      setErr('Each parameter row needs both a name and a result value, or remove the empty row.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const dataBase64 = await readFileAsBase64(file);
+      await put(`/operator/batches/${encodeURIComponent(batch.batchId)}/lab-report`, {
+        labName: form.labName.trim(),
+        reportNumber: form.reportNumber.trim(),
+        reportedAt: form.reportedAt,
+        sampleDate: form.sampleDate || '',
+        summary: form.summary.trim(),
+        parameters: filled.map((p) => ({ name: p.name.trim(), value: p.value.trim(), unit: p.unit.trim(), method: p.method.trim() })),
+        file: { fileName: file.name, mimeType: file.type, dataBase64 },
+      });
+      toast(`Lab report ${form.reportNumber.trim()} attached to batch ${batch.batchId}.`, 'success');
+      setOpen(false);
+      onChanged();
+    } catch (e) { setErr(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
+
+  const doDownload = async () => {
+    try {
+      await downloadFile(`/operator/batches/${encodeURIComponent(batch.batchId)}/lab-report/file`, report?.file?.originalName || 'lab-report');
+    } catch (e) { toast(errorMessage(e), 'error'); }
+  };
+
+  const doRemove = async () => {
+    setBusy(true);
+    try {
+      await del(`/operator/batches/${encodeURIComponent(batch.batchId)}/lab-report`, {});
+      toast(`Lab report removed from batch ${batch.batchId}.`, 'success');
+      setRemoveOpen(false);
+      onChanged();
+    } catch (e) { toast(errorMessage(e), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <>
+      <Card className="card-pad">
+        <SectionHeader
+          title="Lab report"
+          subtitle="Structured laboratory analysis recorded for this batch"
+          icon={FlaskConical}
+          action={<Badge tone={report ? 'green' : 'gray'}>{report ? 'On record' : 'Not on record'}</Badge>}
+        />
+        {report ? (
+          <>
+            <div className="mt-1">
+              <KeyValue cols={2} items={[
+                { label: 'Laboratory', value: report.labName },
+                { label: 'Report number', value: report.reportNumber },
+                { label: 'Report date', value: fmtDate(report.reportedAt) },
+                { label: 'Sample date', value: report.sampleDate ? fmtDate(report.sampleDate) : 'Not recorded' },
+                { label: 'Uploaded by', value: report.uploadedByName || 'Processing Operator' },
+                { label: 'Uploaded at', value: report.uploadedAt ? fmtDateTime(report.uploadedAt) : '—' },
+              ]} />
+            </div>
+            {report.summary ? (
+              <div className="mt-3 rounded-xl p-3" style={{ background: 'var(--surface-2)' }}>
+                <p className="eyebrow">Recorded summary</p>
+                <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-2)' }}>{report.summary}</p>
+              </div>
+            ) : null}
+            {report.parameters?.length ? (
+              <div className="table-wrap mt-3">
+                <table className="data">
+                  <thead><tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Method</th></tr></thead>
+                  <tbody>
+                    {report.parameters.map((p, i) => (
+                      <tr key={`${p.name}-${i}`}>
+                        <td>{p.name}</td>
+                        <td className="font-semibold">{p.value}</td>
+                        <td>{p.unit || '—'}</td>
+                        <td>{p.method || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="mt-3 text-xs" style={{ color: 'var(--muted)' }}>No parameters were entered; the attached file is the lab report record.</p>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" icon={FileText} onClick={doDownload}>Open attached file</Button>
+              <Button variant="secondary" size="sm" icon={Upload} onClick={openModal}>Replace lab report</Button>
+              <Button variant="dangerOutline" size="sm" icon={Trash2} onClick={() => setRemoveOpen(true)}>Remove</Button>
+            </div>
+            <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>
+              File: {report.file?.originalName || 'attached'} ({Math.ceil((report.file?.sizeBytes || 0) / 1024)} KB). Nutrient, organic or edible-crop claims may cite only values recorded in this lab report; estimates elsewhere remain estimates.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>
+              No lab report is on record for this batch. No nutrient, organic or edible-crop claim is made, and buyer matching cites a lab report only when one is attached.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" icon={Upload} onClick={openModal} disabled={!batch.harvest}>Attach lab report</Button>
+              {!batch.harvest ? <span className="text-[11px]" style={{ color: 'var(--muted)' }}>Available after the harvest weight is recorded.</span> : null}
+            </div>
+          </>
+        )}
+      </Card>
+
+      <Modal
+        open={open}
+        onClose={() => { if (!busy) setOpen(false); }}
+        title={report ? 'Replace lab report' : 'Attach lab report'}
+        subtitle={`Batch ${batch.batchId} · PDF, PNG or JPEG up to 3 MB`}
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+            <Button icon={Upload} loading={busy} onClick={doSubmit}>Save lab report</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Laboratory name" htmlFor="lab-name">
+              <input id="lab-name" className="input" value={form.labName} maxLength={120} onChange={(e) => setForm((f) => ({ ...f, labName: e.target.value }))} placeholder="Name printed on the lab report" />
+            </Field>
+            <Field label="Report number" htmlFor="lab-report-no">
+              <input id="lab-report-no" className="input" value={form.reportNumber} maxLength={80} onChange={(e) => setForm((f) => ({ ...f, reportNumber: e.target.value }))} placeholder="e.g. LAB-2026-041" />
+            </Field>
+            <Field label="Report date" htmlFor="lab-reported-at">
+              <input id="lab-reported-at" type="date" className="input" value={form.reportedAt} onChange={(e) => setForm((f) => ({ ...f, reportedAt: e.target.value }))} />
+            </Field>
+            <Field label="Sample date (optional)" htmlFor="lab-sample-date">
+              <input id="lab-sample-date" type="date" className="input" value={form.sampleDate} onChange={(e) => setForm((f) => ({ ...f, sampleDate: e.target.value }))} />
+            </Field>
+          </div>
+          <Field label="Summary (optional)" htmlFor="lab-summary" hint="Copy only what the lab report states. Do not add claims that are not in the attached report.">
+            <textarea id="lab-summary" className="input" rows={3} maxLength={600} value={form.summary} onChange={(e) => setForm((f) => ({ ...f, summary: e.target.value }))} />
+          </Field>
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="label">Reported parameters (optional)</p>
+              <Button variant="secondary" size="sm" icon={Plus} onClick={addParam}>Add parameter</Button>
+            </div>
+            <p className="mt-0.5 text-[11px]" style={{ color: 'var(--muted)' }}>Enter values exactly as printed in the lab report. Leave the row empty if the report is attached as a file only.</p>
+            <div className="mt-2 space-y-2">
+              {form.parameters.map((p, i) => (
+                <div key={i} className="grid gap-2 sm:grid-cols-[1.3fr_1fr_0.7fr_1fr_auto]">
+                  <input className="input" aria-label={`Parameter ${i + 1} name`} placeholder="Parameter (e.g. Organic carbon)" value={p.name} maxLength={80} onChange={(e) => setParam(i, 'name', e.target.value)} />
+                  <input className="input" aria-label={`Parameter ${i + 1} value`} placeholder="Result (e.g. 1.8)" value={p.value} maxLength={60} onChange={(e) => setParam(i, 'value', e.target.value)} />
+                  <input className="input" aria-label={`Parameter ${i + 1} unit`} placeholder="Unit" value={p.unit} maxLength={20} onChange={(e) => setParam(i, 'unit', e.target.value)} />
+                  <input className="input" aria-label={`Parameter ${i + 1} method`} placeholder="Method (optional)" value={p.method} maxLength={80} onChange={(e) => setParam(i, 'method', e.target.value)} />
+                  <button type="button" className="btn btn-ghost btn-icon" aria-label={`Remove parameter ${i + 1}`} onClick={() => removeParam(i)}>
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+          <Field label="Lab report file" htmlFor="lab-file" hint="Required. Stored privately and downloadable only by signed-in staff of this society.">
+            <input key={open ? 'lab-file-open' : 'lab-file-closed'} id="lab-file" type="file" className="input" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={onPickFile} />
+          </Field>
+          {file ? <p className="text-[11px]" style={{ color: 'var(--muted)' }}>Selected: {file.name} ({Math.ceil(file.size / 1024)} KB)</p> : null}
+          {err ? <InlineAlert tone="danger" role="alert">{err}</InlineAlert> : null}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={removeOpen}
+        onClose={() => { if (!busy) setRemoveOpen(false); }}
+        onConfirm={doRemove}
+        loading={busy}
+        tone="danger"
+        title="Remove the lab report?"
+        message={`This detaches ${report?.reportNumber || 'the lab report'} and deletes its stored file. Buyer matching will again state that no lab report is on record.`}
+        confirmLabel="Remove lab report"
+      />
+    </>
+  );
+}
+
 export function OperatorBatches() {
   useDocumentTitle('Batches');
   const { toast, refreshNotifications } = useApp();
@@ -1362,6 +1615,8 @@ export function OperatorBatches() {
                 <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>{b.intendedUse.note || 'Generated only from recorded batch data. No nutrient, organic or edible-crop claim is made.'}</p>
               </div>
             </Card>
+
+            <LabReportSection batch={b} onChanged={() => { detail.reload(); reload(); }} />
 
             {/* Inspection */}
             <Card className="card-pad">
