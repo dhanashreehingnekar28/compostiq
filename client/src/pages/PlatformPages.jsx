@@ -150,7 +150,7 @@ function SocietiesTab() {
   const [createForm, setCreateForm] = useState({ name: '', code: '', area: '', city: '', address: '' });
   const [createErr, setCreateErr] = useState('');
   const [editTarget, setEditTarget] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', area: '', city: '', address: '', status: 'Active' });
+  const [editForm, setEditForm] = useState({ name: '', area: '', city: '', address: '', status: 'Active', autoStirEnabled: true });
   const [editErr, setEditErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -168,7 +168,7 @@ function SocietiesTab() {
     finally { setBusy(false); }
   };
 
-  const openEdit = (s) => { setEditTarget(s); setEditForm({ name: s.name || '', area: s.area || '', city: s.city || '', address: s.address || '', status: s.status || 'Active' }); setEditErr(''); };
+  const openEdit = (s) => { setEditTarget(s); setEditForm({ name: s.name || '', area: s.area || '', city: s.city || '', address: s.address || '', status: s.status || 'Active', autoStirEnabled: s.autoStirEnabled !== false }); setEditErr(''); };
   const doEdit = async () => {
     setEditErr('');
     if (editForm.name.trim().length < 3) { setEditErr('Society name is required.'); return; }
@@ -200,6 +200,7 @@ function SocietiesTab() {
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       <Badge tone={s.status === 'Active' ? 'green' : s.status === 'Inactive' ? 'red' : 'amber'}>{s.status}</Badge>
+                      <Badge tone={s.autoStirEnabled === false ? 'gray' : 'green'}>Auto-stir {s.autoStirEnabled === false ? 'OFF' : 'ON'}</Badge>
                       {s.seededDemo ? <DemoBadge /> : null}
                     </div>
                   </div>
@@ -246,6 +247,13 @@ function SocietiesTab() {
             <Field label="City" htmlFor="es-city"><input id="es-city" className="input" value={editForm.city} onChange={(e) => setEditForm((f) => ({ ...f, city: e.target.value }))} /></Field>
           </div>
           <Field label="Address" htmlFor="es-addr"><input id="es-addr" className="input" value={editForm.address} onChange={(e) => setEditForm((f) => ({ ...f, address: e.target.value }))} /></Field>
+          <label htmlFor="es-auto-stir" className="flex cursor-pointer items-start gap-2 rounded-xl p-3 text-sm" style={{ background: 'var(--surface-2)' }}>
+            <input id="es-auto-stir" type="checkbox" className="mt-0.5" checked={Boolean(editForm.autoStirEnabled)} onChange={(e) => setEditForm((f) => ({ ...f, autoStirEnabled: e.target.checked }))} />
+            <span>
+              <span className="font-semibold">Automatic stirring for this society: {editForm.autoStirEnabled ? 'ON' : 'OFF'}</span>
+              <span className="mt-0.5 block text-xs" style={{ color: 'var(--muted)' }}>Per-society switch. The Society Administrator can also change it from Unit Monitor. When ON, the scheduler queues a stir for due batches using the same interlocks and daily limit as a manual stir.</span>
+            </span>
+          </label>
           {editErr ? <InlineAlert tone="danger" role="alert">{editErr}</InlineAlert> : null}
         </div>
       </Modal>

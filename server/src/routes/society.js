@@ -23,6 +23,7 @@ import {
   computeDeviceStatus,
   getSettings,
   getStirInfo,
+  isAutoStirEnabled,
   nextSequence,
   notifyUser,
   writeAudit,
@@ -78,6 +79,26 @@ function serializeAlert(a, deviceName = '') {
     resolvedByName: a.resolvedByName || '',
   };
 }
+
+router.put('/auto-stir', asyncHandler(async (req, res) => {
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean') throw new HttpError(422, 'enabled must be true or false');
+  const society = await getSociety(req);
+  const before = isAutoStirEnabled(society);
+  society.autoStirEnabled = enabled;
+  await society.save();
+  if (before !== enabled) {
+    await writeAudit({
+      req,
+      action: 'society.auto_stir',
+      targetType: 'Society',
+      targetId: society._id,
+      societyId: society._id,
+      details: { enabled, automatic: true, scope: 'society' },
+    });
+  }
+  res.json({ autoStir: { enabled: isAutoStirEnabled(society) }, changed: before !== enabled });
+}));
 
 /* =============================== Overview ============================== */
 
@@ -157,7 +178,8 @@ router.get('/overview', asyncHandler(async (req, res) => {
   }
 
   res.json({
-    society: { id: String(society._id), name: society.name, code: society.code, area: society.area, city: society.city, status: society.status, shareBackPercent: society.shareBackPercent },
+    society: { id: String(society._id), name: society.name, code: society.code, area: society.area, city: society.city, status: society.status, shareBackPercent: society.shareBackPercent, autoStirEnabled: isAutoStirEnabled(society) },
+    autoStir: { enabled: isAutoStirEnabled(society) },
     kpis: {
       units: devices.length,
       unitsOnline,
@@ -221,7 +243,7 @@ router.get('/units', asyncHandler(async (req, res) => {
       currentBatch: batch ? { batchId: batch.batchId, stage: batch.stage, startingWeightKg: batch.startingWeightKg, date: batch.date } : null,
     });
   }
-  res.json({ units: out, readOnly: true });
+  res.json({ units: out, readOnly: true, autoStir: { enabled: isAutoStirEnabled(society) } });
 }));
 
 router.get('/units/:deviceId', asyncHandler(async (req, res) => {
@@ -260,6 +282,7 @@ router.get('/units/:deviceId', asyncHandler(async (req, res) => {
     lastHardwareReadingAt,
     status,
     latestReading: latest,
+    autoStir: { enabled: isAutoStirEnabled(society) },
     thresholds: {
       tempHigh: settings.tempHigh,
       tempLow: settings.tempLow,

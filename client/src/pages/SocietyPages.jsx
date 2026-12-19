@@ -43,6 +43,28 @@ function statusBadgeTone(code) {
   return 'gray';
 }
 
+function AutoStirSwitch({ enabled, busy, onToggle }) {
+  return (
+    <Card className="card-pad">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2 font-heading text-base font-semibold">
+            Automatic stirring
+            <Badge tone={enabled ? 'green' : 'gray'}>{enabled ? 'ON' : 'OFF'}</Badge>
+            <Badge tone="outline">Per society</Badge>
+          </p>
+          <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-2)' }}>
+            This switch applies to every unit in this society. When ON, the server checks every minute and queues a stir once the stirring interval since the last stir has elapsed, using the same interlocks and daily limit as a manual stir (emergency stop, open and stirrable batch, sensor fault, pending command, unit online and the ESP32 lid switch). When OFF, no automatic stir is queued for these units; manual stirring still works.
+          </p>
+        </div>
+        <Button variant={enabled ? 'secondary' : 'primary'} icon={RefreshCw} loading={busy} onClick={() => onToggle(!enabled)}>
+          {enabled ? 'Switch OFF' : 'Switch ON'}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 /* =============================== Overview ================================ */
 export function SocietyOverview() {
   useDocumentTitle('Society Overview');
@@ -62,7 +84,12 @@ export function SocietyOverview() {
       <PageHeader
         title={society.name}
         subtitle={`${society.area ? `${society.area}, ` : ''}${society.city} · join code ${society.code} · share-back ${society.shareBackPercent > 0 ? `${society.shareBackPercent}%` : 'off'}`}
-        badge={<Badge tone={society.status === 'Active' ? 'green' : society.status === 'Inactive' ? 'red' : 'amber'}>{society.status}</Badge>}
+        badge={(
+          <span className="inline-flex flex-wrap gap-1.5">
+            <Badge tone={society.status === 'Active' ? 'green' : society.status === 'Inactive' ? 'red' : 'amber'}>{society.status}</Badge>
+            <Badge tone={society.autoStirEnabled === false ? 'gray' : 'green'}>Auto-stir {society.autoStirEnabled === false ? 'OFF' : 'ON'}</Badge>
+          </span>
+        )}
         actions={<Link to="/app/units" className="btn btn-primary"><Activity size={15} aria-hidden="true" /> Unit monitor</Link>}
       />
 
@@ -193,6 +220,8 @@ export function SocietyOverview() {
 /* ============================== Unit Monitor ============================= */
 export function SocietyUnits() {
   useDocumentTitle('Unit Monitor');
+  const { toast } = useApp();
+  const [autoBusy, setAutoBusy] = useState(false);
   const [params, setParams] = useSearchParams();
   const deviceParam = params.get('device') || '';
   const list = useAsync(() => get('/society/units'), []);
@@ -200,6 +229,21 @@ export function SocietyUnits() {
     () => (deviceParam ? get(`/society/units/${encodeURIComponent(deviceParam)}`) : Promise.resolve(null)),
     [deviceParam]
   );
+
+  const autoStirOn = list.data?.autoStir?.enabled !== false;
+  const toggleAutoStir = async (enabled) => {
+    setAutoBusy(true);
+    try {
+      const res = await put('/society/auto-stir', { enabled });
+      toast(`Automatic stirring switched ${res.autoStir?.enabled ?? enabled ? 'ON' : 'OFF'} for this society.`, 'success');
+      list.reload();
+      detail.reload();
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setAutoBusy(false);
+    }
+  };
 
   const select = (id) => {
     const next = new URLSearchParams(params);
@@ -234,8 +278,10 @@ export function SocietyUnits() {
         />
 
         <InlineAlert tone="info" icon={Eye}>
-          This monitor is read-only. Stirring, spraying, dry-material entries and inspections are performed by the Processing Operator. Society Administrators cannot command actuators.
+          This monitor is read-only for unit commands. Stirring, spraying, dry-material entries and inspections are performed by the Processing Operator. Society Administrators can only switch automatic stirring on or off for this society.
         </InlineAlert>
+
+        <AutoStirSwitch enabled={d.autoStir?.enabled !== false && list.data?.autoStir?.enabled !== false} busy={autoBusy} onToggle={toggleAutoStir} />
 
         {dev.emergencyStop ? (
           <div className="callout callout-danger flex items-start gap-2 text-sm" role="alert">
@@ -376,6 +422,7 @@ export function SocietyUnits() {
       />
       {list.error ? <ErrorState message={errorMessage(list.error)} onRetry={list.reload} /> : null}
       {list.loading && !list.data ? <LoadingBlock rows={3} label="Loading units" /> : null}
+      {list.data ? <AutoStirSwitch enabled={autoStirOn} busy={autoBusy} onToggle={toggleAutoStir} /> : null}
       {list.data ? (
         units.length ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

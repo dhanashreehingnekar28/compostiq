@@ -134,6 +134,7 @@ router.get('/societies', asyncHandler(async (_req, res) => {
       address: s.address,
       status: s.status,
       shareBackPercent: s.shareBackPercent,
+      autoStirEnabled: s.autoStirEnabled !== false,
       seededDemo: Boolean(s.seededDemo),
       createdAt: s.createdAt,
     })),
@@ -180,9 +181,13 @@ router.patch('/societies/:id', asyncHandler(async (req, res) => {
   for (const key of ['name', 'area', 'city', 'address']) {
     if (typeof req.body?.[key] === 'string' && req.body[key].trim()) society[key] = req.body[key].trim().slice(0, 160);
   }
+  if (req.body?.autoStirEnabled !== undefined) {
+    if (typeof req.body.autoStirEnabled !== 'boolean') throw new HttpError(422, 'autoStirEnabled must be true or false');
+    society.autoStirEnabled = req.body.autoStirEnabled;
+  }
   await society.save();
-  await writeAudit({ req, action: 'society.update', targetType: 'Society', targetId: society._id, societyId: society._id, details: { status: society.status } });
-  res.json({ society: { id: String(society._id), name: society.name, code: society.code, status: society.status } });
+  await writeAudit({ req, action: 'society.update', targetType: 'Society', targetId: society._id, societyId: society._id, details: { status: society.status, autoStirEnabled: society.autoStirEnabled !== false } });
+  res.json({ society: { id: String(society._id), name: society.name, code: society.code, status: society.status, autoStirEnabled: society.autoStirEnabled !== false } });
 }));
 
 /* ================================ Devices ============================== */

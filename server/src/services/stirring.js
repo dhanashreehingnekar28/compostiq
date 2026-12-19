@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import { Alert, Batch, Device, SensorReading } from '../models.js';
+import { Alert, Batch, Device, SensorReading, Society } from '../models.js';
 import { config } from '../config.js';
 import { clamp, round } from '../utils.js';
-import { computeDeviceStatus, getSettings, getStirInfo, nextDayCounters, writeAudit } from './core.js';
+import { computeDeviceStatus, getSettings, getStirInfo, isAutoStirEnabled, nextDayCounters, writeAudit } from './core.js';
 import { createAlertIfNew, processReading } from './operations.js';
 
 const AUTO_ACTOR_NAME = 'System (auto)';
@@ -173,23 +173,27 @@ export async function performStir({
 let running = false;
 
 /**
- * One pass of the automatic stirring scheduler. For every active unit with an open,
- * stirrable batch whose interval has elapsed, either run the shared stir path or raise
- * one "Automatic stirring blocked" alert per open batch with the exact reason.
+ * One pass of the automatic stirring scheduler. For every active unit in a society
+ * whose auto-stir switch is ON, with an open, stirrable batch whose interval has
+ * elapsed, either run the shared stir path or raise one "Automatic stirring blocked"
+ * alert per open batch with the exact reason. Societies with auto-stir OFF are skipped.
  */
 export async function autoStirTick(now = new Date()) {
-  if (running) return { skipped: true, stirred: 0, blocked: 0, considered: 0 };
+  if (running) return { skipped: true, stirred: 0, blocked: 0, considered: 0, skippedDisabled: 0 };
   running = true;
-  const result = { disabled: false, considered: 0, stirred: 0, blocked: 0 };
+  const result = { considered: 0, stirred: 0, blocked: 0, skippedDisabled: 0 };
   try {
     const settings = await getSettings();
-    if (!settings.autoStirEnabled) {
-      result.disabled = true;
-      return result;
-    }
+    const societies = await Society.find().select('autoStirEnabled').lean();
+    const enabledBySociety = new Map(societies.map((s) => [String(s._id), isAutoStirEnabled(s)]));
     const devices = await Device.find({ active: true }).sort({ deviceId: 1 });
     for (const device of devices) {
       try {
+        // Automatic stirring is switched on or off per society by its Society Administrator.
+        if (!enabledBySociety.get(String(device.societyId))) {
+          result.skippedDisabled += 1;
+          continue;
+        }
         const batch = await Batch.findOne({
           societyId: device.societyId,
           deviceId: device.deviceId,

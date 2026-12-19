@@ -20,6 +20,8 @@ const societySchema = new Schema(
     status: { type: String, enum: ['Active', 'Onboarding', 'Inactive'], default: 'Onboarding' },
     // Share-back stays OFF (0) until a Society Administrator sets it.
     shareBackPercent: { type: Number, min: 0, max: 100, default: 0 },
+    // Per-society automatic stirring switch; ON by default.
+    autoStirEnabled: { type: Boolean, default: true },
     seededDemo: { type: Boolean, default: false },
   },
   opts

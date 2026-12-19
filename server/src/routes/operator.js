@@ -17,6 +17,7 @@ import { HttpError, asyncHandler, clamp, isValidId, round } from '../utils.js';
 import {
   getSettings,
   getStirInfo,
+  isAutoStirEnabled,
   nextDayCounters,
   nextSequence,
   notifyRole,
@@ -219,6 +220,7 @@ async function buildDashboard(req, device) {
     .select('timestamp')
     .lean();
   const snapshot = await buildDeviceSnapshot({ device, batch, settings, latest });
+  const society = await Society.findById(device.societyId).select('autoStirEnabled').lean();
   if (batch) await ensureStirringAlert(device, batch, settings);
 
   const alerts = await Alert.find({
@@ -302,7 +304,8 @@ async function buildDashboard(req, device) {
     recommendation: snapshot.recommendation,
     stirInfo: snapshot.stirInfo,
     autoStir: {
-      enabled: Boolean(settings.autoStirEnabled),
+      enabled: isAutoStirEnabled(society),
+      scope: 'society',
       nextStirAt: snapshot.stirInfo.nextStirAt,
       due: snapshot.stirInfo.due,
       blockedReason: batch ? stirBlockReason({ device, batch, settings, latest }) : null,

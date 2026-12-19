@@ -20,7 +20,7 @@ const mongoose = (await import('mongoose')).default;
 const { connectDb } = await import('../src/db.js');
 const { createApp } = await import('../src/app.js');
 const { seedDatabase } = await import('../src/seed.js');
-const { Device, Batch, Listing, Order, User, Household, Deposit, SensorReading, Alert } = await import('../src/models.js');
+const { Device, Batch, Listing, Order, User, Household, Deposit, SensorReading, Alert, Society } = await import('../src/models.js');
 const { processReading } = await import('../src/services/operations.js');
 const { getSettings } = await import('../src/services/core.js');
 const { autoStirTick } = await import('../src/services/stirring.js');
@@ -916,7 +916,9 @@ test('assistant chat requires auth, validates input and uses a server-built role
 test('automatic stirring runs when due, logs an automatic event and reuses the manual limits', async () => {
   const operator = await login('operator');
   const settings = await getSettings();
-  assert.equal(settings.autoStirEnabled, true, 'auto-stir defaults ON');
+  const societyDoc = await Society.findOne({ code: 'GREENMEADOWS' }).lean();
+  assert.notEqual(societyDoc.autoStirEnabled, false, 'per-society auto-stir defaults ON');
+  assert.equal('autoStirEnabled' in settings, false, 'auto-stir is not a global platform setting');
   const device = await Device.findOne({ deviceId: 'GM-BIN-01' });
   const batch = await Batch.findOne({ deviceId: 'GM-BIN-01', harvest: null });
   assert.ok(device && batch);
@@ -979,32 +981,74 @@ test('automatic stirring is blocked by interlocks and raises an alert with the r
   await fresh.save();
 });
 
-test('automatic stirring can be switched off in platform settings', async () => {
+test('automatic stirring is a per-society switch controlled by the society admin, not a platform setting', async () => {
   const platform = await login('platform_admin');
+  const society = await login('society_admin');
+  const operator = await login('operator');
+  const resident = await login('resident');
   const settings = await getSettings();
   const device = await Device.findOne({ deviceId: 'GM-BIN-01' });
   const batch = await Batch.findOne({ deviceId: 'GM-BIN-01', harvest: null });
   assert.ok(batch);
 
-  const off = await api('PUT', '/api/platform/settings', { token: platform.accessToken, body: { values: { autoStirEnabled: false } } });
+  // Only the Society Administrator of that society can change it.
+  const badOperator = await api('PUT', '/api/society/auto-stir', { token: operator.accessToken, body: { enabled: false } });
+  assert.equal(badOperator.status, 403);
+  const badResident = await api('PUT', '/api/society/auto-stir', { token: resident.accessToken, body: { enabled: false } });
+  assert.equal(badResident.status, 403);
+
+  // The old platform-wide setting is rejected.
+  const platformOff = await api('PUT', '/api/platform/settings', { token: platform.accessToken, body: { values: { autoStirEnabled: false } } });
+  assert.equal(platformOff.status, 422);
+  const platformSettings = await api('GET', '/api/platform/settings', { token: platform.accessToken });
+  assert.equal(platformSettings.status, 200, platformSettings.text);
+  assert.equal('autoStirEnabled' in platformSettings.json.values, false, 'no platform-wide auto-stir setting');
+
+  // Society Admin switches their own society off.
+  const off = await api('PUT', '/api/society/auto-stir', { token: society.accessToken, body: { enabled: false } });
   assert.equal(off.status, 200, off.text);
-  assert.equal(off.json.values.autoStirEnabled, false);
+  assert.equal(off.json.autoStir.enabled, false);
+  assert.equal(off.json.changed, true);
+  const overview = await api('GET', '/api/society/overview', { token: society.accessToken });
+  assert.equal(overview.json.autoStir.enabled, false);
+  const units = await api('GET', '/api/society/units', { token: society.accessToken });
+  assert.equal(units.json.autoStir.enabled, false);
+  const controls = await api('GET', '/api/operator/devices/GM-BIN-01/controls', { token: operator.accessToken });
+  assert.equal(controls.json.autoStir.enabled, false);
+  assert.equal(controls.json.autoStir.scope, 'society');
 
   device.lastStirAt = new Date(Date.now() - (settings.stirIntervalHours + 3) * 3600 * 1000);
   await device.save();
   const before = new Date(device.lastStirAt).getTime();
   const tick = await autoStirTick();
-  assert.equal(tick.disabled, true);
+  assert.ok(tick.skippedDisabled >= 1, 'disabled society is skipped by the scheduler');
   assert.equal(tick.stirred, 0);
   const fresh = await Device.findById(device._id);
-  assert.equal(new Date(fresh.lastStirAt).getTime(), before, 'no stir runs while the setting is OFF');
+  assert.equal(new Date(fresh.lastStirAt).getTime(), before, 'no stir runs while the society switch is OFF');
 
-  const bad = await api('PUT', '/api/platform/settings', { token: platform.accessToken, body: { values: { autoStirEnabled: 'maybe' } } });
+  // Invalid values are rejected.
+  const bad = await api('PUT', '/api/society/auto-stir', { token: society.accessToken, body: { enabled: 'maybe' } });
   assert.equal(bad.status, 422);
 
-  const on = await api('PUT', '/api/platform/settings', { token: platform.accessToken, body: { values: { autoStirEnabled: true } } });
+  // Another society can be switched off by the Platform Admin without affecting Green Meadows.
+  const societies = await api('GET', '/api/platform/societies', { token: platform.accessToken });
+  const lakeview = societies.json.societies.find((s) => s.code === 'LAKEVIEW');
+  assert.ok(lakeview, 'seeded Lakeview society exists');
+  assert.equal(lakeview.autoStirEnabled, true);
+  const lakeOff = await api('PATCH', `/api/platform/societies/${lakeview.id}`, { token: platform.accessToken, body: { autoStirEnabled: false } });
+  assert.equal(lakeOff.status, 200, lakeOff.text);
+  assert.equal(lakeOff.json.society.autoStirEnabled, false);
+  const lakeBad = await api('PATCH', `/api/platform/societies/${lakeview.id}`, { token: platform.accessToken, body: { autoStirEnabled: 'no' } });
+  assert.equal(lakeBad.status, 422);
+  await api('PATCH', `/api/platform/societies/${lakeview.id}`, { token: platform.accessToken, body: { autoStirEnabled: true } });
+
+  // Switch Green Meadows back on and confirm the controls reflect it.
+  const on = await api('PUT', '/api/society/auto-stir', { token: society.accessToken, body: { enabled: true } });
   assert.equal(on.status, 200, on.text);
-  assert.equal(on.json.values.autoStirEnabled, true);
+  assert.equal(on.json.autoStir.enabled, true);
+  assert.equal(on.json.changed, true);
+  const controlsOn = await api('GET', '/api/operator/devices/GM-BIN-01/controls', { token: operator.accessToken });
+  assert.equal(controlsOn.json.autoStir.enabled, true);
 });
 
 test('buyer matching and indicative price use recorded data and label estimates', async () => {

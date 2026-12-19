@@ -102,7 +102,7 @@ node src/seed.js --force
 | `ACCESS_TOKEN_TTL` | `15m` | Access token lifetime. |
 | `REFRESH_TOKEN_DAYS` | `7` | Refresh cookie lifetime in days. |
 | `SIMULATION_INTERVAL_MS` | `5000` | Simulator tick interval. |
-| `AUTO_STIR_INTERVAL_MS` | `60000` | How often the server checks for due automatic stirrings (see Platform Admin → System → Automatic stirring). |
+| `AUTO_STIR_INTERVAL_MS` | `60000` | How often the server checks for due automatic stirrings in societies where the Society Administrator has Auto-stir ON. |
 | `SEED_DEMO_PASSWORD` | `Demo@1234` | Password for seeded demo accounts. Change it before sharing a demo. |
 | `GROQ_API_KEY` | empty (assistant disabled) | Server-side key for the role-based in-app assistant. Leave empty to show the assistant as unavailable. Never commit it. |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Chat model on the OpenAI-compatible Groq endpoint. |
@@ -227,7 +227,8 @@ concurrent order stock reservation, inspection → harvest → packing →
 passport/listing, resident share-back listing approval, device API
 keys/readings/deposit sessions/commands, privacy deletion anonymisation, platform
 admin user/settings/audit-export checks, automatic stirring (due, blocked with
-alert, switch-off setting), buyer matching from recorded data, and reading
+alert, per-society switch controlled by the Society Administrator while the old
+platform-wide setting is rejected), buyer matching from recorded data, and reading
 source/last-hardware-reading reporting.
 
 For a short speaker walkthrough, the requirement-to-tab map and the list of
@@ -274,9 +275,11 @@ Implements the deposit handshake and actuator control for a real bin:
 **Complete and exercised in this build**
 
 - Express API, MongoDB models, seeding, acceptance tests (20/20).
-- Automatic stirring scheduler (shared interlocks with manual stirring, on/off
-  switchable in System settings, alerts with the block reason when it cannot run)
-  and buyer matching with indicative price from recorded data only.
+- Automatic stirring scheduler (shared interlocks with manual stirring, switched
+  on or off per society by the Society Administrator in Unit Monitor or by the
+  Platform Administrator when editing a society; alerts with the block reason
+  when it cannot run) and buyer matching with indicative price from recorded
+  data only.
 - Unmistakable **Live hardware** vs **Simulated** reading badges and per-device
   last hardware reading time in the Operator Dashboard/Controls and Society Unit
   Monitor; demo walkthrough in [`DEMO.md`](DEMO.md).

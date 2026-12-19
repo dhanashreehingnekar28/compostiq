@@ -208,7 +208,7 @@ export function OperatorDashboard() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge tone={statusBadgeTone(data.status?.code)}>{data.status?.label || titleCase(data.status?.code)}</Badge>
               {dev.simulation ? <DemoBadge label="Simulation mode" /> : null}
-              <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Auto-stir ON' : 'Auto-stir OFF'}</Badge>
+              <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Society auto-stir ON' : 'Society auto-stir OFF'}</Badge>
               {dev.emergencyStop ? <Badge tone="red">Emergency stop active</Badge> : null}
               <span style={{ color: 'var(--muted)' }}>Last seen {relativeTime(dev.lastSeenAt)}</span>
               <span style={{ color: 'var(--muted)' }}>Last hardware reading {dev.lastHardwareReadingAt ? relativeTime(dev.lastHardwareReadingAt) : 'never'}</span>
@@ -329,7 +329,7 @@ export function OperatorDashboard() {
                       Every {stir.intervalHours} h · last stirred {stir.lastStirAt ? relativeTime(stir.lastStirAt) : 'never'} · next {stir.nextStirAt ? fmtDateTime(stir.nextStirAt) : '—'}
                     </p>
                     <p className="mt-1 text-[11px] font-medium" style={{ color: data.autoStir?.enabled ? 'var(--brand)' : 'var(--muted)' }}>
-                      Auto-stir {data.autoStir?.enabled ? 'ON' : 'OFF'}
+                      Society auto-stir {data.autoStir?.enabled ? 'ON' : 'OFF'}
                       {data.autoStir?.enabled && stir.nextStirAt ? ` · next auto-stir in ${stir.due ? '0 min (next check)' : countdown(remaining)}` : ''}
                       {data.autoStir?.enabled && data.autoStir?.blockedReason ? ` · currently blocked: ${data.autoStir.blockedReason}` : ''}
                     </p>
@@ -572,7 +572,7 @@ export function OperatorControls() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge tone={statusBadgeTone(data.status?.code)}>{data.status?.label || titleCase(data.status?.code)}</Badge>
               {dev.simulation ? <DemoBadge label="Simulation mode" /> : <Badge tone="outline">Hardware unit</Badge>}
-              <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Auto-stir ON' : 'Auto-stir OFF'}</Badge>
+              <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Society auto-stir ON' : 'Society auto-stir OFF'}</Badge>
               {r ? <SourceBadge source={r.source} demo={r.demo} simulation={sim} /> : <Badge tone="gray">No readings yet</Badge>}
               {batch ? <Badge tone="outline">Batch {batch.batchId} · {batch.stage}</Badge> : <Badge tone="gray">No open batch</Badge>}
               {dev ? <span style={{ color: 'var(--muted)' }}>Last hardware reading {dev.lastHardwareReadingAt ? relativeTime(dev.lastHardwareReadingAt) : 'never'}</span> : null}
@@ -635,7 +635,7 @@ export function OperatorControls() {
                 <p className="flex justify-between gap-2"><span>Last stirred</span><span className="font-medium">{dev.lastStirAt ? relativeTime(dev.lastStirAt) : 'Never'}</span></p>
                 <p className="flex justify-between gap-2"><span>Today</span><span className="font-medium">{limits?.stirsToday ?? 0} / {limits?.motorDailyLimit ?? 6} stirs</span></p>
                 <p className="flex justify-between gap-2"><span>Stirring status</span><span className="font-medium">{data.stirInfo?.due ? 'Due now' : data.stirInfo ? countdown(data.stirInfo.remainingMs || 0) + ' to next' : '—'}</span></p>
-                <p className="flex justify-between gap-2"><span>Auto-stir</span><span className="font-medium">{data.autoStir?.enabled ? 'ON' : 'OFF'}</span></p>
+                <p className="flex justify-between gap-2"><span>Society auto-stir</span><span className="font-medium">{data.autoStir?.enabled ? 'ON' : 'OFF'}</span></p>
                 <p className="flex justify-between gap-2"><span>Next auto-stir</span><span className="font-medium">{data.autoStir?.enabled ? (data.autoStir?.due ? 'Next server check' : `in ${countdown(autoRemaining)}`) : 'Paused'}</span></p>
               </div>
               {data.autoStir?.enabled && data.autoStir?.blockedReason ? <p className="mt-3 text-xs" style={{ color: 'var(--warn)' }}>Auto-stir blocked: {data.autoStir.blockedReason}</p> : null}

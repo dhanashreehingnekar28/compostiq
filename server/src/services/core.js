@@ -2,7 +2,6 @@ import { AuditLog, Counter, Notification, Settings, Society, User } from '../mod
 import { dayKey, haversineKm, round } from '../utils.js';
 
 export const SETTING_DEFAULTS = {
-  autoStirEnabled: true,
   stirIntervalHours: 24,
   moistureLow: 38,
   moistureHigh: 62,
@@ -20,7 +19,6 @@ export const SETTING_DEFAULTS = {
 };
 
 export const SETTING_META = {
-  autoStirEnabled: { label: 'Automatic stirring', type: 'boolean', group: 'Actuator interlocks', help: 'When ON, the server queues a stir automatically once the stirring interval has elapsed. The same interlocks as a manual stir apply (e-stop, limits, online, fault, pending command and the ESP32 lid switch).' },
   stirIntervalHours: { label: 'Stirring interval', unit: 'hours', min: 1, max: 168, group: 'Sensors & alerts', help: 'Hours between stirrings before a stirring-due alert or automatic stir is raised.' },
   moistureLow: { label: 'Low moisture threshold', unit: '%', min: 10, max: 70, group: 'Sensors & alerts', help: 'Below this, the bin is too dry and a controlled spray may be allowed.' },
   moistureHigh: { label: 'High moisture threshold', unit: '%', min: 30, max: 90, group: 'Sensors & alerts', help: 'Above this, the bin is too wet and dry material is recommended.' },
@@ -42,6 +40,14 @@ export const PLATFORM_SETTING_KEYS = Object.keys(SETTING_DEFAULTS);
 export async function getSettings() {
   const doc = await Settings.findOne({ key: 'global' }).lean();
   return { ...SETTING_DEFAULTS, ...(doc?.values || {}) };
+}
+
+/**
+ * Automatic stirring is a per-society setting (Society.autoStirEnabled), ON by default.
+ * Missing field on older society documents is treated as ON.
+ */
+export function isAutoStirEnabled(society) {
+  return society?.autoStirEnabled !== false;
 }
 
 export function validateSettingValue(key, value) {
