@@ -1006,3 +1006,39 @@ test('automatic stirring can be switched off in platform settings', async () => 
   assert.equal(on.status, 200, on.text);
   assert.equal(on.json.values.autoStirEnabled, true);
 });
+
+test('buyer matching and indicative price use recorded data and label estimates', async () => {
+  const society = await login('society_admin');
+  const res = await api('GET', '/api/society/inventory/B-2026-012/buyer-matches', { token: society.accessToken });
+  assert.equal(res.status, 200, res.text);
+  const m = res.json.matches;
+  assert.equal(m.estimate, true);
+  assert.match(m.label, /Estimate/i);
+  assert.match(m.priceSuggestion.label, /Estimate/i);
+  assert.equal(m.priceSuggestion.estimate, true);
+  assert.ok(Array.isArray(m.buyers) && m.buyers.length >= 1, 'at least one buyer is matched');
+  const top = m.buyers[0];
+  assert.ok(top.reason && top.reason.length > 20, 'recommendation includes a plain-language reason');
+  assert.ok(Array.isArray(top.data) && top.data.length >= 5, 'recommendation lists the data used');
+  assert.ok(top.data.some((d) => d.label === 'Lab report' && /Not on record/.test(d.value)), 'missing lab report is stated, not invented');
+  assert.ok(top.data.every((d) => d.label && d.value && d.source), 'every data point has a value and source');
+  assert.ok(m.buyers.some((b) => /Kisan Nursery/i.test(b.buyerName)), 'seeded buyer with order history appears');
+  assert.ok(top.missing.length >= 1, 'missing data is reported honestly');
+  assert.match(m.note, /indicative/i);
+
+  // Inventory response embeds the same estimate for the Store and Inventory page.
+  const inv = await api('GET', '/api/society/inventory', { token: society.accessToken });
+  assert.equal(inv.status, 200, inv.text);
+  const row = inv.json.batches.find((b) => b.batchId === 'B-2026-012');
+  assert.ok(row?.buyerMatches?.buyers?.length >= 1, 'inventory carries buyer matches');
+
+  // Operator route is scoped and available to the Processing Operator.
+  const operator = await login('operator');
+  const op = await api('GET', '/api/operator/batches/B-2026-012/buyer-matches', { token: operator.accessToken });
+  assert.equal(op.status, 200, op.text);
+  assert.equal(op.json.matches.estimate, true);
+  // Residents cannot read society buyer matching.
+  const resident = await login('resident');
+  const denied = await api('GET', '/api/society/inventory/B-2026-012/buyer-matches', { token: resident.accessToken });
+  assert.equal(denied.status, 403);
+});

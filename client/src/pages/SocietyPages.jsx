@@ -771,6 +771,26 @@ export function SocietyStore() {
                           <p className="mt-0.5 text-[11px]" style={{ color: 'var(--muted)' }}>Indicative range {money(b.priceSuggestion.min)}–{money(b.priceSuggestion.max)}/kg · {b.activeListings} active listing{b.activeListings === 1 ? '' : 's'}</p>
                           <p className="mt-1 text-[11px]" style={{ color: 'var(--text-2)' }}>{(b.priceSuggestion.reasons || [])[0]}</p>
                         </div>
+                        {b.buyerMatches?.buyers?.length ? (
+                          <div className="mt-2 rounded-xl px-3 py-2.5 text-xs" style={{ background: 'var(--surface)' }}>
+                            <p className="flex flex-wrap items-center gap-1.5 font-semibold"><Users size={13} aria-hidden="true" /> Buyer matches <EstimateBadge /> <Badge tone="outline">Indicative</Badge></p>
+                            <p className="mt-0.5 text-[11px]" style={{ color: 'var(--muted)' }}>{b.buyerMatches.note}</p>
+                            <ul className="mt-2 space-y-2">
+                              {b.buyerMatches.buyers.slice(0, 3).map((m) => (
+                                <li key={m.buyerId} className="rounded-lg p-2" style={{ background: 'var(--surface-2)' }}>
+                                  <p className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                                    <span>{m.buyerName}</span>
+                                    <span>Match {m.matchScore}/100 · {m.recommendedQtyKg != null ? `suggested ${m.recommendedQtyKg} kg` : 'quantity not estimated'}</span>
+                                  </p>
+                                  <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-2)' }}>{m.reason}</p>
+                                  <p className="mt-0.5 text-[11px]" style={{ color: 'var(--muted)' }}>
+                                    Data used: {m.data.map((d) => `${d.label}: ${d.value} (${d.source})`).join(' · ')}
+                                  </p>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
                         {b.passportToken ? <Link to={`/passport/${b.passportToken}`} target="_blank" rel="noopener noreferrer" className="link mt-2.5 inline-flex items-center gap-1 text-xs"><QrCode size={13} aria-hidden="true" /> Public batch passport</Link> : null}
                       </div>
                     ))}

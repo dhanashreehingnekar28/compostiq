@@ -37,6 +37,7 @@ import {
   getDepositStats,
   isBatchListable,
 } from '../services/estimates.js';
+import { buyerMatchesForBatch } from '../services/marketplace.js';
 
 const router = express.Router();
 router.use(authRequired, requireRole('society_admin'));
@@ -485,6 +486,7 @@ router.get('/inventory', asyncHandler(async (req, res) => {
     const stats = await getDepositStats(b.societyId, b.batchId);
     const quality = computeQuality(b, { settings, contaminationRatio: stats.contaminationRatio });
     const intended = generateIntendedUse(b, settings);
+    const buyerMatches = await buyerMatchesForBatch({ batch: b, settings });
     const bagsCount = await PackagedBag.countDocuments({ batchId: b.batchId });
     const listings = await Listing.find({ societyId: society._id, batchId: b.batchId }).select('status quantityKg availableKg reservedKg soldKg').lean();
     out.push({
@@ -511,6 +513,7 @@ router.get('/inventory', asyncHandler(async (req, res) => {
       maturityLabel: quality.maturityLabel,
       qualityScore: quality.score,
       priceSuggestion: quality.priceSuggestion,
+      buyerMatches,
       passportToken: b.passportToken,
       seededDemo: Boolean(b.seededDemo),
       activeListings: listings.filter((l) => ['active', 'pending_approval', 'paused'].includes(l.status)).length,
@@ -526,6 +529,14 @@ router.get('/inventory', asyncHandler(async (req, res) => {
       reusedKg: round(out.reduce((s, b) => s + b.reusedKg, 0), 2),
     },
   });
+}));
+
+router.get('/inventory/:batchId/buyer-matches', asyncHandler(async (req, res) => {
+  const society = await getSociety(req);
+  const settings = await getSettings();
+  const batch = await Batch.findOne({ societyId: society._id, batchId: String(req.params.batchId) });
+  if (!batch) throw new HttpError(404, 'Batch not found in your society');
+  res.json({ matches: await buyerMatchesForBatch({ batch, settings }) });
 }));
 
 router.get('/reviews', asyncHandler(async (req, res) => {

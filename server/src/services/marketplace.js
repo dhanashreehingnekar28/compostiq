@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { Batch, Cart, Listing, Review, Society, Wishlist } from '../models.js';
+import { Batch, Cart, Deposit, Listing, Order, Review, Society, User, Wishlist } from '../models.js';
 import { round } from '../utils.js';
-import { distanceFromUser } from './core.js';
-import { isBatchListable } from './estimates.js';
+import { distanceFromUser, getSettings } from './core.js';
+import { computeQuality, curingDaysOf, isBatchListable } from './estimates.js';
 
 export async function ratingMapForSellers(sellerIds) {
   const ids = [...new Set(sellerIds.map(String))].map((id) => new mongoose.Types.ObjectId(id));
@@ -178,6 +178,159 @@ export async function serializeOrderWithReview(order, userId = null) {
     : null;
   dto.canReview = Boolean(userId && dto.status === 'Delivered' && String(dto.buyerId) === String(userId) && !review);
   return dto;
+}
+
+/**
+ * Estimate-only buyer matching and indicative price for a harvested batch.
+ * Uses recorded data only: available stock, buyer past orders (non-cancelled),
+ * buyer default address coordinates when recorded, curing days, contamination
+ * flags and a lab report when one is on record. Never invents missing data.
+ */
+export async function buyerMatchesForBatch({ batch, settings = null, limit = 5 } = {}) {
+  if (!batch) return null;
+  const b = typeof batch.toObject === 'function' ? batch.toObject() : batch;
+  const cfg = settings || (await getSettings());
+  const availableKg = round(Math.max(0, (b.unlistedKg || 0) - 0), 2);
+  const curingDays = b.harvest?.curingDaysAtHarvest ?? curingDaysOf(b);
+
+  const deposits = await Deposit.find({ societyId: b.societyId, batchId: b.batchId })
+    .select('status contaminationFlag')
+    .lean();
+  const verified = deposits.filter((d) => d.status !== 'pending');
+  const flagged = verified.filter((d) => d.contaminationFlag || d.status === 'flagged');
+  const contaminationRatio = verified.length ? flagged.length / verified.length : 0;
+  const quality = computeQuality(b, { settings: cfg, contaminationRatio });
+  const hasLabReport = Boolean(b.labReport && (typeof b.labReport !== 'object' || Object.keys(b.labReport).length));
+  const labReportData = hasLabReport
+    ? { label: 'Lab report', value: 'On record', source: 'Lab report attached to this batch' }
+    : { label: 'Lab report', value: 'Not on record', source: 'No lab report is attached to this batch' };
+
+  const society = await Society.findById(b.societyId).lean();
+  const buyers = await User.find({ role: 'buyer', active: true }).select('name organisation addresses').lean();
+  const buyerIds = buyers.map((u) => u._id);
+  const orders = await Order.find({ buyerId: { $in: buyerIds } })
+    .select('buyerId status items totalAmount createdAt')
+    .sort({ createdAt: 1 })
+    .lean();
+
+  const matchRows = buyers.map((buyer) => {
+    const allOrders = orders.filter((o) => String(o.buyerId) === String(buyer._id));
+    const validOrders = allOrders.filter((o) => o.status !== 'Cancelled');
+    const cancelledCount = allOrders.length - validOrders.length;
+    const pastKg = round(validOrders.reduce((s, o) => s + (o.items || []).reduce((t, it) => t + (Number(it.quantityKg) || 0), 0), 0), 2);
+    const ordersCount = validOrders.length;
+    const deliveredCount = validOrders.filter((o) => o.status === 'Delivered').length;
+    const avgOrderKg = ordersCount ? round(pastKg / ordersCount, 2) : null;
+    const lastOrderAt = validOrders.length
+      ? validOrders.reduce((latest, o) => (new Date(o.createdAt) > new Date(latest) ? o.createdAt : latest), validOrders[0].createdAt)
+      : null;
+    const repeatBatchOrders = validOrders.filter((o) => (o.items || []).some((it) => it.batchId === b.batchId)).length;
+    const distanceKm = society ? distanceFromUser(buyer, society) : null;
+
+    let score = 0;
+    if (ordersCount) {
+      score += Math.min(40, ordersCount * 10 + deliveredCount * 5);
+      if (avgOrderKg > 0 && availableKg > 0) {
+        score += 25 * (Math.min(avgOrderKg, availableKg) / Math.max(avgOrderKg, availableKg));
+      }
+    }
+    if (distanceKm != null) score += Math.max(0, 20 - distanceKm * 0.5);
+    score += Math.min(15, repeatBatchOrders * 10);
+    score += quality.score * 0.1;
+    const matchScore = round(Math.max(0, Math.min(100, score)), 0);
+
+    let recommendedQtyKg = null;
+    if (ordersCount && availableKg > 0 && avgOrderKg > 0) {
+      recommendedQtyKg = round(Math.min(availableKg, Math.max(avgOrderKg, 1)), 2);
+    }
+
+    const missing = [];
+    if (!ordersCount) missing.push('No past orders recorded for this buyer');
+    if (distanceKm == null) missing.push('No default address coordinates recorded for this buyer');
+    if (!hasLabReport) missing.push('No lab report on record for this batch');
+
+    const reasonParts = [];
+    if (ordersCount) {
+      reasonParts.push(
+        `Ordered ${ordersCount} time${ordersCount === 1 ? '' : 's'} (${pastKg} kg total, average ${avgOrderKg} kg per order)` +
+        `${repeatBatchOrders ? `, including ${repeatBatchOrders} order${repeatBatchOrders === 1 ? '' : 's'} for this batch` : ''}.`
+      );
+      reasonParts.push(
+        availableKg > 0
+          ? `Available stock is ${availableKg} kg; suggested trial quantity ${recommendedQtyKg} kg fits the past order size.`
+          : 'No unlisted stock is available to offer.'
+      );
+    } else {
+      reasonParts.push(activeBuyerNote(buyer));
+      reasonParts.push('No quantity is suggested while past order sizes are missing.');
+    }
+    reasonParts.push(distanceKm == null
+      ? 'Distance is not calculated because the buyer default address has no coordinates recorded.'
+      : `Default address is about ${round(distanceKm, 1)} km from the society.`);
+    reasonParts.push(
+      `Batch record: ${round(curingDays, 1)} curing days, ${(contaminationRatio * 100).toFixed(1)}% flagged verified deposits, indicative quality ${quality.score}/100.`
+    );
+    reasonParts.push(hasLabReport
+      ? 'A lab report is attached to this batch.'
+      : 'No lab report is on record, so no nutrient, organic or edible-crop claim is made.');
+
+    const data = [
+      { label: 'Available stock', value: `${availableKg} kg`, source: 'Batch inventory record (unlisted kg)' },
+      { label: 'Past orders', value: ordersCount ? `${ordersCount} order${ordersCount === 1 ? '' : 's'} · ${pastKg} kg` : 'No orders recorded', source: 'Recorded Order records (non-cancelled)' },
+      { label: 'Average order size', value: avgOrderKg != null ? `${avgOrderKg} kg` : 'Not recorded', source: 'Calculated from past orders' },
+      { label: 'Orders for this batch', value: repeatBatchOrders ? `${repeatBatchOrders}` : 'None recorded', source: 'Recorded Order line items' },
+      { label: 'Distance', value: distanceKm != null ? `${round(distanceKm, 1)} km` : 'Not available (no default address coordinates)', source: 'Buyer default address lat/lng and society location' },
+      { label: 'Curing days', value: `${round(curingDays, 1)} days`, source: 'Batch stage timestamps / harvest record' },
+      { label: 'Contamination flags', value: `${(contaminationRatio * 100).toFixed(1)}%`, source: 'Verified deposit records' },
+      labReportData,
+    ];
+
+    return {
+      buyerId: String(buyer._id),
+      buyerName: buyer.organisation || buyer.name || 'Buyer account',
+      matchScore,
+      recommendedQtyKg,
+      distanceKm: distanceKm != null ? round(distanceKm, 1) : null,
+      pastOrders: ordersCount,
+      pastOrdersKg: pastKg,
+      avgOrderKg,
+      deliveredOrders: deliveredCount,
+      cancelledOrders: cancelledCount,
+      repeatBatchOrders,
+      lastOrderAt,
+      canEstimateQuantity: recommendedQtyKg != null,
+      reason: reasonParts.join(' '),
+      data,
+      missing,
+      estimate: true,
+      indicative: true,
+    };
+  });
+
+  matchRows.sort((a, b2) => b2.matchScore - a.matchScore || b2.pastOrdersKg - a.pastOrdersKg);
+
+  return {
+    batchId: b.batchId,
+    societyId: String(b.societyId),
+    estimate: true,
+    indicative: true,
+    label: 'Estimate / Indicative',
+    availableKg,
+    generatedAt: new Date(),
+    priceSuggestion: {
+      ...quality.priceSuggestion,
+      estimate: true,
+      label: 'Estimate / Indicative',
+      reasons: quality.priceSuggestion.reasons,
+    },
+    buyers: matchRows.slice(0, limit),
+    note: 'Buyer matches are indicative estimates from recorded data only (order history, default address coordinates when present, available stock and batch records). They are not a demand forecast or a sales commitment. Missing data is listed per buyer.',
+  };
+}
+
+function activeBuyerNote(buyer) {
+  const label = buyer.organisation || buyer.name || 'Buyer account';
+  return `${label} is an active buyer account with no order history on record.`;
 }
 
 export function normalizeSlug(value) {

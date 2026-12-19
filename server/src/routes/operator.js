@@ -42,6 +42,7 @@ import {
   recommendedSprayLitres,
 } from '../services/operations.js';
 import { performStir, stirBlockReason } from '../services/stirring.js';
+import { buyerMatchesForBatch } from '../services/marketplace.js';
 
 const router = express.Router();
 router.use(authRequired, requireRole('operator'));
@@ -474,6 +475,13 @@ router.get('/batches/:batchId', asyncHandler(async (req, res) => {
   const batch = await Batch.findOne({ societyId: req.user.societyId, batchId: String(req.params.batchId) }).lean();
   if (!batch) throw new HttpError(404, 'Batch not found in your society');
   res.json({ batch: await buildBatchDetail(batch, settings) });
+}));
+
+router.get('/batches/:batchId/buyer-matches', asyncHandler(async (req, res) => {
+  const settings = await getSettings();
+  const batch = await Batch.findOne({ societyId: req.user.societyId, batchId: String(req.params.batchId) });
+  if (!batch) throw new HttpError(404, 'Batch not found in your society');
+  res.json({ matches: await buyerMatchesForBatch({ batch, settings }) });
 }));
 
 router.post('/batches', asyncHandler(async (req, res) => {
