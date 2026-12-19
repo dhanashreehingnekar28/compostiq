@@ -1121,10 +1121,7 @@ export function LandingPage() {
             <div>
               <p className="eyebrow mb-3">Contact</p>
               <ul className="space-y-2 text-sm" style={{ color: 'var(--text-2)' }}>
-                <li>[Society contact name placeholder]</li>
-                <li>[Contact email placeholder]</li>
-                <li>[Contact phone placeholder]</li>
-                <li>Team: [Team name placeholder]</li>
+                <li>Team: Dev404</li>
               </ul>
             </div>
             <div>
