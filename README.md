@@ -102,6 +102,7 @@ node src/seed.js --force
 | `ACCESS_TOKEN_TTL` | `15m` | Access token lifetime. |
 | `REFRESH_TOKEN_DAYS` | `7` | Refresh cookie lifetime in days. |
 | `SIMULATION_INTERVAL_MS` | `5000` | Simulator tick interval. |
+| `AUTO_STIR_INTERVAL_MS` | `60000` | How often the server checks for due automatic stirrings (see Platform Admin → System → Automatic stirring). |
 | `SEED_DEMO_PASSWORD` | `Demo@1234` | Password for seeded demo accounts. Change it before sharing a demo. |
 | `GROQ_API_KEY` | empty (assistant disabled) | Server-side key for the role-based in-app assistant. Leave empty to show the assistant as unavailable. Never commit it. |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Chat model on the OpenAI-compatible Groq endpoint. |
@@ -218,14 +219,19 @@ cd server
 npm test
 ```
 
-`server/tests/acceptance.test.mjs` runs 13 acceptance tests against the
-`compostiq_test` database (MongoDB must be running): demo login and cookies/CSRF,
-server-side role and society isolation, registration role restrictions, deposit
-flow and household pseudonymity, moisture interlock + spray limits + e-stop,
-public passport privacy, concurrent order stock reservation, inspection →
-harvest → packing → passport/listing, resident share-back listing approval,
-device API keys/readings/deposit sessions/commands, privacy deletion
-anonymisation, and platform admin user/settings/audit-export checks.
+`server/tests/acceptance.test.mjs` runs 20 acceptance tests against the `compostiq_test`
+database (MongoDB must be running): demo login and cookies/CSRF, server-side role
+and society isolation, registration role restrictions, deposit flow and household
+pseudonymity, moisture interlock + spray limits + e-stop, public passport privacy,
+concurrent order stock reservation, inspection → harvest → packing →
+passport/listing, resident share-back listing approval, device API
+keys/readings/deposit sessions/commands, privacy deletion anonymisation, platform
+admin user/settings/audit-export checks, automatic stirring (due, blocked with
+alert, switch-off setting), buyer matching from recorded data, and reading
+source/last-hardware-reading reporting.
+
+For a short speaker walkthrough, the requirement-to-tab map and the list of
+hardware-only items, see [`DEMO.md`](DEMO.md).
 
 ---
 
@@ -267,7 +273,13 @@ Implements the deposit handshake and actuator control for a real bin:
 
 **Complete and exercised in this build**
 
-- Express API, MongoDB models, seeding, acceptance tests (13/13).
+- Express API, MongoDB models, seeding, acceptance tests (20/20).
+- Automatic stirring scheduler (shared interlocks with manual stirring, on/off
+  switchable in System settings, alerts with the block reason when it cannot run)
+  and buyer matching with indicative price from recorded data only.
+- Unmistakable **Live hardware** vs **Simulated** reading badges and per-device
+  last hardware reading time in the Operator Dashboard/Controls and Society Unit
+  Monitor; demo walkthrough in [`DEMO.md`](DEMO.md).
 - React client: landing page, sign-in/register/forgot/reset, demo logins,
   all five role dashboards and tabs, shop/cart/checkout, orders, deposits,
   controls, batches, inspection/harvest/packing, QR passport, society admin,
@@ -312,12 +324,13 @@ Implements the deposit handshake and actuator control for a real bin:
   selling compost. CompostIQ makes no nutrient/organic claims unless a lab
   report is attached to the batch/listing, and the seeded demo listings are
   demonstration data only.
-- **npm audit (at the time of this build):** the server reports 3 advisories
-  (2 critical via the MongoDB driver pulled by `mongoose`, 1 high in `zod`) and
-  the client reports 2 advisories (1 high, 1 moderate in `react-router` via
-  `react-router-dom`). The suggested fixes are breaking major version upgrades
-  (`mongoose@9`, `zod@4`, `react-router-dom@7`); they were not applied without
-  approval. Re-check with `npm audit` before production deployment.
+- **npm audit (re-checked 2026-12-19):** `server/` reports 3 advisories —
+  1 high in `zod` and 2 critical via the MongoDB driver pulled by `mongoose` —
+  and `client/` reports 2 advisories (1 high, 1 moderate in `react-router` via
+  `react-router-dom`). `npm audit fix --dry-run` offers **no non-breaking fix**;
+  the only fixes are semver-major upgrades (`mongoose@9`, `zod@4`,
+  `react-router-dom@7`), so none were applied without approval. Re-check with
+  `npm audit` before production deployment.
 - Seeded demo accounts, simulator and demo login buttons are intended for
   demonstration only; set `DEMO_MODE=false`, `ENABLE_SIMULATOR=false` and
   `AUTO_SEED=false` for production, and replace `SEED_DEMO_PASSWORD`.
@@ -332,6 +345,7 @@ Implements the deposit handshake and actuator control for a real bin:
   name, role, society name, household code, current tab and chat messages —
   nothing else from the database is sent. Rate limit defaults to 30 requests
   per user per 10 minutes.
-- Notifications/polling and the simulator run in-process in the single Express
-  server; for multiple server instances you would need a shared scheduler.
+- The in-app simulator and automatic-stir scheduler each run on an in-process timer
+  in the single Express server (`SIMULATION_INTERVAL_MS`, `AUTO_STIR_INTERVAL_MS`);
+  for multiple server instances you would need a shared scheduler/lock.
 - `client/dist` is build output and is gitignored; run `npm run build` after client changes.
