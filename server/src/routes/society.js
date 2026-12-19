@@ -53,6 +53,14 @@ async function latestForDevice(deviceId) {
   return SensorReading.findOne({ deviceId }).sort({ timestamp: -1 }).lean();
 }
 
+async function lastHardwareReadingForDevice(deviceId) {
+  const row = await SensorReading.findOne({ deviceId, source: 'hardware', demo: { $ne: true } })
+    .sort({ timestamp: -1 })
+    .select('timestamp')
+    .lean();
+  return row?.timestamp || null;
+}
+
 function serializeAlert(a, deviceName = '') {
   return {
     id: String(a._id),
@@ -100,7 +108,8 @@ router.get('/overview', asyncHandler(async (req, res) => {
       simulation: device.simulation,
       status,
       lastSeenAt: device.lastSeenAt,
-      latestReading: latest ? { temperature: latest.temperature, moisture: latest.moisture, weightKg: latest.weightKg, timestamp: latest.timestamp, source: latest.source } : null,
+      lastHardwareReadingAt: await lastHardwareReadingForDevice(device.deviceId),
+      latestReading: latest ? { temperature: latest.temperature, moisture: latest.moisture, weightKg: latest.weightKg, timestamp: latest.timestamp, source: latest.source, demo: Boolean(latest.demo), batchId: latest.batchId || null } : null,
       currentBatch: batch ? { batchId: batch.batchId, stage: batch.stage } : null,
       emergencyStop: device.emergencyStop,
     });
@@ -205,6 +214,7 @@ router.get('/units', asyncHandler(async (req, res) => {
       firmware: device.firmware || '',
       emergencyStop: device.emergencyStop,
       lastSeenAt: device.lastSeenAt,
+      lastHardwareReadingAt: await lastHardwareReadingForDevice(device.deviceId),
       status,
       latestReading: latest,
       stirInfo,
@@ -222,6 +232,7 @@ router.get('/units/:deviceId', asyncHandler(async (req, res) => {
   const latest = await latestForDevice(device.deviceId);
   const status = computeDeviceStatus(device, latest);
   const stirInfo = getStirInfo(device, settings);
+  const lastHardwareReadingAt = await lastHardwareReadingForDevice(device.deviceId);
   const hours = clamp(Number(req.query.hours) || 24, 0.1, 24 * 60);
   const since = new Date(Date.now() - hours * 3600 * 1000);
   const rows = await SensorReading.find({ deviceId: device.deviceId, timestamp: { $gte: since } }).sort({ timestamp: 1 }).select('timestamp temperature moisture weightKg source demo batchId').lean();
@@ -245,7 +256,8 @@ router.get('/units/:deviceId', asyncHandler(async (req, res) => {
   }));
   res.json({
     readOnly: true,
-    device: { deviceId: device.deviceId, name: device.name, location: device.location, simulation: device.simulation, firmware: device.firmware || '', emergencyStop: device.emergencyStop, lastSeenAt: device.lastSeenAt },
+    device: { deviceId: device.deviceId, name: device.name, location: device.location, simulation: device.simulation, firmware: device.firmware || '', emergencyStop: device.emergencyStop, lastSeenAt: device.lastSeenAt, lastHardwareReadingAt },
+    lastHardwareReadingAt,
     status,
     latestReading: latest,
     thresholds: {

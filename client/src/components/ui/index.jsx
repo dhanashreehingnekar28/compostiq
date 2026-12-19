@@ -35,13 +35,14 @@ export function DemoBadge({ label = 'Demo data', className = '' }) {
   return <span className={cn('badge badge-outline', className)} title="Seeded or simulated sample data, not a real-world record.">{label}</span>;
 }
 
-export function SourceBadge({ source, demo, className = '' }) {
-  if (!source) return null;
-  if (source === 'simulated' || demo) {
-    return <span className={cn('badge badge-outline', className)} title="Reading produced by the built-in simulator, not a physical sensor.">Simulated reading</span>;
+export function SourceBadge({ source, demo, simulation = false, className = '' }) {
+  if (!source && !simulation) return null;
+  // A simulated device must never be labelled as live hardware, even if a source is missing.
+  if (simulation || source === 'simulated' || demo) {
+    return <span className={cn('badge badge-outline', className)} title="Reading produced by the built-in simulator or seeded demo data, not a physical sensor.">Simulated</span>;
   }
   if (source === 'hardware') {
-    return <span className={cn('badge badge-green', className)} title="Reading received from an ESP32 device.">Hardware reading</span>;
+    return <span className={cn('badge badge-green', className)} title="Reading received from a physical ESP32 device over HTTP.">Live hardware</span>;
   }
   return <Badge tone="gray" className={className}>{source === 'device' ? 'Device deposit' : source === 'simulation' ? 'Simulated deposit' : source}</Badge>;
 }

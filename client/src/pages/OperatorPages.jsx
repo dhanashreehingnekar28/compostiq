@@ -211,6 +211,7 @@ export function OperatorDashboard() {
               <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Auto-stir ON' : 'Auto-stir OFF'}</Badge>
               {dev.emergencyStop ? <Badge tone="red">Emergency stop active</Badge> : null}
               <span style={{ color: 'var(--muted)' }}>Last seen {relativeTime(dev.lastSeenAt)}</span>
+              <span style={{ color: 'var(--muted)' }}>Last hardware reading {dev.lastHardwareReadingAt ? relativeTime(dev.lastHardwareReadingAt) : 'never'}</span>
             </div>
           ) : null}
         </div>
@@ -262,20 +263,23 @@ export function OperatorDashboard() {
                 title="Latest readings"
                 subtitle={r ? `Recorded ${fmtDateTime(r.timestamp)} (${relativeTime(r.timestamp)})` : 'No reading received yet'}
                 icon={Activity}
-                action={<div className="flex flex-wrap gap-1.5">{r ? <SourceBadge source={r.source} demo={r.demo} /> : null}{r?.batchId ? <Badge tone="outline">Batch {r.batchId}</Badge> : null}</div>}
+                action={<div className="flex flex-wrap gap-1.5">{r ? <SourceBadge source={r.source} demo={r.demo} simulation={dev?.simulation} /> : <Badge tone="gray">No readings yet</Badge>}{r?.batchId ? <Badge tone="outline">Batch {r.batchId}</Badge> : null}</div>}
               />
               {r ? (
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
                   <div className="card-soft flex flex-col items-center p-3">
                     <Gauge value={r.temperature} min={0} max={80} label="Temperature" unit="°C" size={150} zones={[{ from: 0, to: s.tempLow ?? 15, color: 'var(--info)' }, { from: s.tempLow ?? 15, to: s.tempHigh ?? 65, color: '#e07a3f' }, { from: s.tempHigh ?? 65, to: 80, color: 'var(--danger)' }]} />
+                    <SourceBadge source={r.source} demo={r.demo} simulation={dev?.simulation} />
                     <p className="mt-1 text-center text-[11px]" style={{ color: 'var(--muted)' }}>Composting range {s.tempLow ?? 15}–{s.tempHigh ?? 65} °C</p>
                   </div>
                   <div className="card-soft flex flex-col items-center p-3">
                     <Gauge value={r.moisture} min={0} max={100} label="Moisture" unit="%" size={150} zones={[{ from: 0, to: s.moistureLow ?? 38, color: 'var(--info)' }, { from: s.moistureLow ?? 38, to: s.moistureHigh ?? 62, color: '#2f8fd8' }, { from: s.moistureHigh ?? 62, to: 100, color: 'var(--warn)' }]} />
+                    <SourceBadge source={r.source} demo={r.demo} simulation={dev?.simulation} />
                     <p className="mt-1 text-center text-[11px]" style={{ color: 'var(--muted)' }}>Target band {s.moistureLow ?? 38}–{s.moistureHigh ?? 62}% (target {s.moistureTarget ?? 50}%)</p>
                   </div>
                   <div className="card-soft flex flex-col items-center p-3">
                     <Gauge value={r.weightKg} min={0} max={Math.max(100, Math.ceil((r.weightKg || 0) / 25) * 25 + 25)} label="Bin weight" unit="kg" size={150} zones={[{ from: 0, to: 100000, color: 'var(--brand)' }]} />
+                    <SourceBadge source={r.source} demo={r.demo} simulation={dev?.simulation} />
                     <p className="mt-1 text-center text-[11px]" style={{ color: 'var(--muted)' }}>Load-cell weight of bin contents</p>
                   </div>
                 </div>
@@ -569,7 +573,9 @@ export function OperatorControls() {
               <Badge tone={statusBadgeTone(data.status?.code)}>{data.status?.label || titleCase(data.status?.code)}</Badge>
               {dev.simulation ? <DemoBadge label="Simulation mode" /> : <Badge tone="outline">Hardware unit</Badge>}
               <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Auto-stir ON' : 'Auto-stir OFF'}</Badge>
+              {r ? <SourceBadge source={r.source} demo={r.demo} simulation={sim} /> : <Badge tone="gray">No readings yet</Badge>}
               {batch ? <Badge tone="outline">Batch {batch.batchId} · {batch.stage}</Badge> : <Badge tone="gray">No open batch</Badge>}
+              {dev ? <span style={{ color: 'var(--muted)' }}>Last hardware reading {dev.lastHardwareReadingAt ? relativeTime(dev.lastHardwareReadingAt) : 'never'}</span> : null}
             </div>
           ) : null}
         </div>
@@ -1310,7 +1316,20 @@ export function OperatorBatches() {
 
             {/* Readings */}
             <Card className="card-pad">
-              <SectionHeader title="Sensor history" subtitle={`${b.events?.length || 0} events · latest reading ${b.latestReading ? `${fmtDateTime(b.latestReading.timestamp)}` : 'none'}`} icon={Activity} />
+              <SectionHeader title="Sensor history" subtitle={`${b.events?.length || 0} events · latest reading ${b.latestReading ? `${fmtDateTime(b.latestReading.timestamp)}` : 'none'}`} icon={Activity}
+                action={(() => {
+                  const rows = readings.data?.readings || [];
+                  const hasHardware = rows.some((x) => x.source === 'hardware' && !x.demo);
+                  const hasSimulated = rows.some((x) => x.source === 'simulated' || x.demo);
+                  if (!rows.length) return <Badge tone="gray">No readings</Badge>;
+                  return (
+                    <div className="flex flex-wrap gap-1.5">
+                      {hasHardware ? <SourceBadge source="hardware" /> : null}
+                      {hasSimulated ? <SourceBadge source="simulated" demo /> : null}
+                    </div>
+                  );
+                })()}
+              />
               <div className="mt-4">
                 <ReadingsChart readings={readings.data?.readings || []} height={240} />
                 <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>

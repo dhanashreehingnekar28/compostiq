@@ -1042,3 +1042,45 @@ test('buyer matching and indicative price use recorded data and label estimates'
   const denied = await api('GET', '/api/society/inventory/B-2026-012/buyer-matches', { token: resident.accessToken });
   assert.equal(denied.status, 403);
 });
+
+test('readings expose live-hardware vs simulated source and last hardware reading time', async () => {
+  const society = await login('society_admin');
+  const operator = await login('operator');
+
+  // Simulated device: readings are simulated/demo and cannot claim live hardware.
+  const simUnit = await api('GET', '/api/society/units/GM-BIN-01', { token: society.accessToken });
+  assert.equal(simUnit.status, 200, simUnit.text);
+  assert.equal(simUnit.json.device.simulation, true);
+  assert.equal(simUnit.json.latestReading.source, 'simulated');
+  assert.equal(simUnit.json.latestReading.demo, true);
+  assert.equal(simUnit.json.device.lastHardwareReadingAt, null);
+
+  // Hardware device registered earlier in the test run: reading is live hardware.
+  const hwUnit = await api('GET', '/api/society/units/TEST-BIN-01', { token: society.accessToken });
+  assert.equal(hwUnit.status, 200, hwUnit.text);
+  assert.equal(hwUnit.json.device.simulation, false);
+  assert.equal(hwUnit.json.latestReading.source, 'hardware');
+  assert.equal(hwUnit.json.latestReading.demo, false);
+  assert.ok(hwUnit.json.device.lastHardwareReadingAt, 'last hardware reading time is recorded');
+
+  // Unit list carries the same source fields for cards/badges.
+  const units = await api('GET', '/api/society/units', { token: society.accessToken });
+  assert.equal(units.status, 200, units.text);
+  const hwCard = units.json.units.find((u) => u.deviceId === 'TEST-BIN-01');
+  assert.equal(hwCard.latestReading.source, 'hardware');
+  assert.ok(hwCard.lastHardwareReadingAt);
+  const simCard = units.json.units.find((u) => u.deviceId === 'GM-BIN-01');
+  assert.equal(simCard.simulation, true);
+  assert.equal(simCard.latestReading.source, 'simulated');
+
+  // Operator dashboard/controls expose source + last hardware time for their badges.
+  const controls = await api('GET', '/api/operator/devices/TEST-BIN-01/controls', { token: operator.accessToken });
+  assert.equal(controls.status, 200, controls.text);
+  assert.equal(controls.json.latestReading.source, 'hardware');
+  assert.ok(controls.json.device.lastHardwareReadingAt);
+  const simControls = await api('GET', '/api/operator/devices/GM-BIN-01/controls', { token: operator.accessToken });
+  assert.equal(simControls.status, 200, simControls.text);
+  assert.equal(simControls.json.device.simulation, true);
+  assert.equal(simControls.json.latestReading.source, 'simulated');
+  assert.equal(simControls.json.device.lastHardwareReadingAt, null);
+});

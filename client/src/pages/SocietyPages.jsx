@@ -88,7 +88,7 @@ export function SocietyOverview() {
                   </div>
                   <div className="flex shrink-0 flex-wrap justify-end gap-1">
                     <Badge tone={statusBadgeTone(u.status?.code)}>{u.status?.label || titleCase(u.status?.code)}</Badge>
-                    {u.simulation ? <DemoBadge label="Simulation" /> : null}
+                    {u.latestReading ? <SourceBadge source={u.latestReading.source} demo={u.latestReading.demo} simulation={u.simulation} /> : <Badge tone="gray">No readings</Badge>}
                   </div>
                 </div>
                 {u.emergencyStop ? <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--danger)' }}><ShieldAlert size={12} aria-hidden="true" /> Emergency stop active</p> : null}
@@ -98,7 +98,7 @@ export function SocietyOverview() {
                   <div><p style={{ color: 'var(--muted)' }}>Weight</p><p className="font-semibold">{u.latestReading?.weightKg != null ? `${u.latestReading.weightKg} kg` : '—'}</p></div>
                 </div>
                 <p className="mt-2.5 text-[11px]" style={{ color: 'var(--muted)' }}>
-                  {u.currentBatch ? `Batch ${u.currentBatch.batchId} · ${u.currentBatch.stage}` : 'No open batch'} · last seen {u.lastSeenAt ? relativeTime(u.lastSeenAt) : 'never'}
+                  {u.currentBatch ? `Batch ${u.currentBatch.batchId} · ${u.currentBatch.stage}` : 'No open batch'} · last seen {u.lastSeenAt ? relativeTime(u.lastSeenAt) : 'never'} · last hardware reading {u.lastHardwareReadingAt ? relativeTime(u.lastHardwareReadingAt) : 'never'}
                 </p>
               </Link>
             ))}
@@ -247,19 +247,22 @@ export function SocietyUnits() {
         <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
           <Card className="card-pad">
             <SectionHeader title="Latest reading" subtitle={r ? `${fmtDateTime(r.timestamp)} · ${relativeTime(r.timestamp)}` : 'No readings yet'} icon={Activity}
-              action={r ? <div className="flex flex-wrap gap-1.5"><SourceBadge source={r.source} demo={r.demo} />{r.batchId ? <Badge tone="outline">Batch {r.batchId}</Badge> : null}</div> : null} />
+              action={r ? <div className="flex flex-wrap gap-1.5"><SourceBadge source={r.source} demo={r.demo} simulation={dev.simulation} />{r.batchId ? <Badge tone="outline">Batch {r.batchId}</Badge> : null}</div> : <Badge tone="gray">No readings</Badge>} />
             {r ? (
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 <div className="card-soft flex flex-col items-center p-3">
                   <Gauge value={r.temperature} min={0} max={80} label="Temperature" unit="°C" size={150} zones={[{ from: 0, to: th.tempLow ?? 15, color: 'var(--info)' }, { from: th.tempLow ?? 15, to: th.tempHigh ?? 65, color: '#e07a3f' }, { from: th.tempHigh ?? 65, to: 80, color: 'var(--danger)' }]} />
+                  <SourceBadge source={r.source} demo={r.demo} simulation={dev.simulation} />
                   <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>Range {th.tempLow ?? 15}–{th.tempHigh ?? 65} °C</p>
                 </div>
                 <div className="card-soft flex flex-col items-center p-3">
                   <Gauge value={r.moisture} min={0} max={100} label="Moisture" unit="%" size={150} zones={[{ from: 0, to: th.moistureLow ?? 38, color: 'var(--info)' }, { from: th.moistureLow ?? 38, to: th.moistureHigh ?? 62, color: '#2f8fd8' }, { from: th.moistureHigh ?? 62, to: 100, color: 'var(--warn)' }]} />
+                  <SourceBadge source={r.source} demo={r.demo} simulation={dev.simulation} />
                   <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>Band {th.moistureLow ?? 38}–{th.moistureHigh ?? 62}% · target {th.moistureTarget ?? 50}%</p>
                 </div>
                 <div className="card-soft flex flex-col items-center p-3">
                   <Gauge value={r.weightKg} min={0} max={Math.max(100, Math.ceil((r.weightKg || 0) / 25) * 25 + 25)} label="Bin weight" unit="kg" size={150} zones={[{ from: 0, to: 100000, color: 'var(--brand)' }]} />
+                  <SourceBadge source={r.source} demo={r.demo} simulation={dev.simulation} />
                   <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>Load-cell weight</p>
                 </div>
               </div>
@@ -272,7 +275,9 @@ export function SocietyUnits() {
               <KeyValue cols={2} items={[
                 { label: 'Status', value: d.status?.label || titleCase(d.status?.code) },
                 { label: 'Mode', value: dev.simulation ? 'Simulation (Demo data)' : 'Hardware unit' },
+                { label: 'Reading source', value: r ? (dev.simulation || r.demo || r.source === 'simulated' ? 'Simulated' : r.source === 'hardware' ? 'Live hardware' : r.source) : 'No readings yet' },
                 { label: 'Last seen', value: dev.lastSeenAt ? fmtDateTime(dev.lastSeenAt) : 'Never' },
+                { label: 'Last hardware reading', value: d.device?.lastHardwareReadingAt || d.lastHardwareReadingAt ? fmtDateTime(d.device?.lastHardwareReadingAt || d.lastHardwareReadingAt) : 'None recorded' },
                 { label: 'Firmware', value: dev.firmware || '—' },
                 { label: 'Last stirred', value: d.stirInfo?.lastStirAt ? relativeTime(d.stirInfo.lastStirAt) : 'Never' },
                 { label: 'Stirring interval', value: `${d.stirInfo?.intervalHours ?? 24} h` },
@@ -290,9 +295,22 @@ export function SocietyUnits() {
         </div>
 
         <Card className="card-pad">
-          <SectionHeader title="Temperature and moisture history" subtitle={`${d.readings?.length || 0} readings shown for the current batch`} icon={Thermometer} />
+          <SectionHeader title="Temperature and moisture history" subtitle={`${d.readings?.length || 0} readings shown for the current batch`} icon={Thermometer}
+            action={(() => {
+              const rows = d.readings || [];
+              const hasHardware = rows.some((x) => x.source === 'hardware' && !x.demo);
+              const hasSimulated = rows.some((x) => x.source === 'simulated' || x.demo);
+              if (!rows.length) return <Badge tone="gray">No readings</Badge>;
+              return (
+                <div className="flex flex-wrap gap-1.5">
+                  {hasHardware ? <SourceBadge source="hardware" /> : null}
+                  {hasSimulated ? <SourceBadge source="simulated" demo /> : null}
+                </div>
+              );
+            })()}
+          />
           <div className="mt-4"><ReadingsChart readings={d.readings || []} height={280} /></div>
-          <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>Readings are recorded sensor values. They are not estimates. {dev.simulation ? 'This unit is simulated, so readings are Demo data.' : ''}</p>
+          <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>Readings are recorded sensor values. They are not estimates. {dev.simulation ? 'This unit is simulated, so readings are Demo data and are labelled Simulated.' : 'Readings posted by the physical ESP32 are labelled Live hardware; any simulated rows are labelled Simulated.'}</p>
         </Card>
 
         <Card className="card-pad">
@@ -370,7 +388,7 @@ export function SocietyUnits() {
                   </div>
                   <div className="flex shrink-0 flex-wrap justify-end gap-1">
                     <Badge tone={statusBadgeTone(u.status?.code)}>{u.status?.label || titleCase(u.status?.code)}</Badge>
-                    {u.simulation ? <DemoBadge label="Sim" /> : null}
+                    {u.latestReading ? <SourceBadge source={u.latestReading.source} demo={u.latestReading.demo} simulation={u.simulation} /> : <Badge tone="gray">No readings</Badge>}
                   </div>
                 </div>
                 {u.emergencyStop ? <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--danger)' }}><ShieldAlert size={12} aria-hidden="true" /> Emergency stop active</p> : null}
@@ -380,7 +398,7 @@ export function SocietyUnits() {
                   <div className="rounded-xl px-2.5 py-2" style={{ background: 'var(--surface-2)' }}><p style={{ color: 'var(--muted)' }}>Weight</p><p className="font-semibold">{u.latestReading?.weightKg != null ? `${u.latestReading.weightKg} kg` : '—'}</p></div>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--muted)' }}>
-                  <span>{u.currentBatch ? `Batch ${u.currentBatch.batchId} · ${u.currentBatch.stage}` : 'No open batch'}</span>
+                  <span>{u.currentBatch ? `Batch ${u.currentBatch.batchId} · ${u.currentBatch.stage}` : 'No open batch'} · last hardware reading {u.lastHardwareReadingAt ? relativeTime(u.lastHardwareReadingAt) : 'never'}</span>
                   <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--brand)' }}>Open monitor <ChevronRight size={13} aria-hidden="true" /></span>
                 </div>
               </button>

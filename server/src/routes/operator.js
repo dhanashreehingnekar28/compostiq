@@ -214,6 +214,10 @@ async function buildDashboard(req, device) {
   const settings = await getSettings();
   const batch = await deviceBatch(device);
   const latest = await SensorReading.findOne({ deviceId: device.deviceId }).sort({ timestamp: -1 }).lean();
+  const lastHardware = await SensorReading.findOne({ deviceId: device.deviceId, source: 'hardware', demo: { $ne: true } })
+    .sort({ timestamp: -1 })
+    .select('timestamp')
+    .lean();
   const snapshot = await buildDeviceSnapshot({ device, batch, settings, latest });
   if (batch) await ensureStirringAlert(device, batch, settings);
 
@@ -274,6 +278,7 @@ async function buildDashboard(req, device) {
       emergencyStop: device.emergencyStop,
       emergencyStopAt: device.emergencyStopAt,
       lastSeenAt: device.lastSeenAt,
+      lastHardwareReadingAt: lastHardware?.timestamp || null,
       firmware: device.firmware || '',
       lastStirAt: device.lastStirAt,
     },

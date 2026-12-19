@@ -891,6 +891,16 @@ export function LandingPage() {
                   CompostIQ weighs and records every deposit, watches the bin’s temperature and moisture, guides the operator’s next action, and carries each batch through inspection, harvest, a QR passport and a built-in shop.
                 </motion.p>
 
+                <motion.p
+                  className="mt-3 max-w-xl text-xs leading-relaxed"
+                  style={{ color: 'var(--on-ink-muted)' }}
+                  initial={reduce ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.6, delay: 0.16 }}
+                >
+                  Pilot scope: one smart bin in one society. Where noted, readings and deposits are simulated Demo data; hardware readings are labelled Live hardware in the dashboards.
+                </motion.p>
+
                 <motion.div
                   className="mt-8 flex flex-wrap items-center gap-3"
                   initial={reduce ? false : { opacity: 0, y: 16 }}
