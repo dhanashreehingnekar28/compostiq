@@ -41,6 +41,7 @@ export const config = {
   cookieSecure: bool(process.env.COOKIE_SECURE, nodeEnv === 'production'),
   authRateLimitMax: Number(process.env.AUTH_RATE_LIMIT_MAX || 40),
   simulationIntervalMs: Number(process.env.SIMULATION_INTERVAL_MS || 5000),
+  autoStirIntervalMs: Number(process.env.AUTO_STIR_INTERVAL_MS || 60000),
   seedDemoPassword: process.env.SEED_DEMO_PASSWORD || 'Demo@1234',
   // Role-based in-app assistant (OpenAI-compatible Groq endpoint). Keep the key in server/.env only.
   groqApiKey: (process.env.GROQ_API_KEY || '').trim(),

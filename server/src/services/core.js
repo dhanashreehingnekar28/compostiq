@@ -2,6 +2,7 @@ import { AuditLog, Counter, Notification, Settings, Society, User } from '../mod
 import { dayKey, haversineKm, round } from '../utils.js';
 
 export const SETTING_DEFAULTS = {
+  autoStirEnabled: true,
   stirIntervalHours: 24,
   moistureLow: 38,
   moistureHigh: 62,
@@ -19,7 +20,8 @@ export const SETTING_DEFAULTS = {
 };
 
 export const SETTING_META = {
-  stirIntervalHours: { label: 'Stirring interval', unit: 'hours', min: 1, max: 168, group: 'Sensors & alerts', help: 'Hours between stirrings before a stirring-due alert is raised.' },
+  autoStirEnabled: { label: 'Automatic stirring', type: 'boolean', group: 'Actuator interlocks', help: 'When ON, the server queues a stir automatically once the stirring interval has elapsed. The same interlocks as a manual stir apply (e-stop, limits, online, fault, pending command and the ESP32 lid switch).' },
+  stirIntervalHours: { label: 'Stirring interval', unit: 'hours', min: 1, max: 168, group: 'Sensors & alerts', help: 'Hours between stirrings before a stirring-due alert or automatic stir is raised.' },
   moistureLow: { label: 'Low moisture threshold', unit: '%', min: 10, max: 70, group: 'Sensors & alerts', help: 'Below this, the bin is too dry and a controlled spray may be allowed.' },
   moistureHigh: { label: 'High moisture threshold', unit: '%', min: 30, max: 90, group: 'Sensors & alerts', help: 'Above this, the bin is too wet and dry material is recommended.' },
   moistureTarget: { label: 'Moisture target', unit: '%', min: 20, max: 80, group: 'Sensors & alerts', help: 'Used to judge whether a correction improved moisture.' },
@@ -44,8 +46,14 @@ export async function getSettings() {
 
 export function validateSettingValue(key, value) {
   const meta = SETTING_META[key];
+  if (!meta) return { ok: false, message: `Unknown setting: ${key}` };
+  if (meta.type === 'boolean') {
+    if (value === true || value === false) return { ok: true, value };
+    if (value === 'true' || value === 'false') return { ok: true, value: value === 'true' };
+    return { ok: false, message: `${meta.label} must be ON or OFF` };
+  }
   const num = Number(value);
-  if (!meta || !Number.isFinite(num)) return { ok: false, message: `${key} must be a number` };
+  if (!Number.isFinite(num)) return { ok: false, message: `${key} must be a number` };
   if (num < meta.min || num > meta.max) {
     return { ok: false, message: `${meta.label} must be between ${meta.min} and ${meta.max} ${meta.unit}` };
   }

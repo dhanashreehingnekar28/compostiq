@@ -4,6 +4,7 @@ import { connectDb } from './db.js';
 import { createApp } from './app.js';
 import { ensureSeeded } from './seed.js';
 import { startSimulator } from './services/simulator.js';
+import { startAutoStir } from './services/stirring.js';
 
 async function main() {
   await connectDb();
@@ -20,10 +21,12 @@ async function main() {
     console.log(`CompostIQ API listening on http://localhost:${config.port} (env=${config.nodeEnv}, demoMode=${config.demoMode}, simulator=${config.enableSimulator})`);
   });
   const stopSimulator = startSimulator();
+  const stopAutoStir = startAutoStir();
 
   const shutdown = async (signal) => {
     console.log(`\n[server] ${signal} received, shutting down...`);
     stopSimulator();
+    stopAutoStir();
     server.close(async () => {
       await mongoose.disconnect().catch(() => {});
       process.exit(0);

@@ -41,6 +41,7 @@ import {
   processReading,
   recommendedSprayLitres,
 } from '../services/operations.js';
+import { performStir, stirBlockReason } from '../services/stirring.js';
 
 const router = express.Router();
 router.use(authRequired, requireRole('operator'));
@@ -294,6 +295,12 @@ async function buildDashboard(req, device) {
     estimates,
     recommendation: snapshot.recommendation,
     stirInfo: snapshot.stirInfo,
+    autoStir: {
+      enabled: Boolean(settings.autoStirEnabled),
+      nextStirAt: snapshot.stirInfo.nextStirAt,
+      due: snapshot.stirInfo.due,
+      blockedReason: batch ? stirBlockReason({ device, batch, settings, latest }) : null,
+    },
     counters: snapshot.counters,
     alerts: alerts.map(serializeAlert),
     tasks,
@@ -742,88 +749,11 @@ router.post('/devices/:deviceId/stir', asyncHandler(async (req, res) => {
   const device = await scopedDevice(req, req.params.deviceId);
   const settings = await getSettings();
   const batch = await deviceBatch(device);
-  if (device.emergencyStop) throw new HttpError(409, 'Emergency stop is active. Reset it before stirring.');
-  if (!batch) throw new HttpError(409, 'No open batch on this unit');
-  if (batch.stage === 'Ready for Harvest') throw new HttpError(409, 'This batch is at Ready for Harvest and should not be stirred');
-  const counters = nextDayCounters(device);
-  if (counters.stirCount >= settings.motorDailyLimit) throw new HttpError(409, `Daily stir limit reached (${settings.motorDailyLimit} per day)`);
-  const now = new Date();
-  const commandId = randomToken(8);
-  counters.stirCount += 1;
-  device.counters = counters;
-  let reading = null;
-  let simulated = device.simulation;
-  if (simulated) {
-    if (!device.simState || !device.simState.boundBatchId || String(device.simState.boundBatchId) !== String(batch._id)) {
-      device.simState = { temp: 48, moisture: 50, boundBatchId: batch._id };
-    }
-    device.simState.temp = round(clamp((device.simState.temp ?? 48) + 2.2, 20, 68), 2);
-    device.simState.moisture = round(clamp((device.simState.moisture ?? 50) - 1.0, 20, 75), 2);
-    device.lastStirAt = now;
-    const weightKg = round(Math.max(0, Number(batch.startingWeightKg || 0) + Number(batch.dryMaterialAddedKg || 0)), 2);
-    reading = await processReading({
-      device,
-      batch,
-      data: { temperature: round(device.simState.temp, 1), moisture: round(device.simState.moisture, 1), weightKg },
-      source: 'simulated',
-      timestamp: now,
-    });
-    batch.events.push({
-      type: 'stir',
-      title: `Manual stir completed (max ${settings.motorRunSeconds} s)`,
-      at: now,
-      by: req.user._id,
-      byName: req.user.name,
-      data: { simulated: true, durationLimitSec: settings.motorRunSeconds, temperatureAfter: reading.temperature, moistureAfter: reading.moisture },
-    });
-    await batch.save();
-  } else {
-    device.commands.push({
-      commandId,
-      type: 'stir',
-      payload: { durationSec: settings.motorRunSeconds },
-      status: 'pending',
-      createdBy: req.user._id,
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + 2 * 60 * 1000),
-    });
-    await device.save();
-    batch.events.push({
-      type: 'stir_queued',
-      title: `Stir command queued (max ${settings.motorRunSeconds} s)`,
-      at: now,
-      by: req.user._id,
-      byName: req.user.name,
-      data: { simulated: false, commandId, durationLimitSec: settings.motorRunSeconds },
-    });
-    await batch.save();
-  }
-  // A completed stir satisfies any open stirring-due alert.
-  if (simulated) {
-    await Alert.updateMany(
-      { deviceId: device.deviceId, type: 'stirring_due', status: { $in: ['open', 'acknowledged'] } },
-      { $set: { status: 'resolved', resolvedBy: req.user._id, resolvedByName: `${req.user.name} (after stir)`, resolvedAt: now } }
-    );
-  }
-  await writeAudit({
-    req,
-    action: 'device_command',
-    targetType: 'Device',
-    targetId: device.deviceId,
-    details: { command: 'stir', commandId, simulated, batchId: batch.batchId, motorRunSeconds: settings.motorRunSeconds, dailyStirsUsed: counters.stirCount, dailyLimit: settings.motorDailyLimit },
-  });
-  const fresh = await Device.findById(device._id);
-  const stirInfo = getStirInfo(fresh, settings, now);
-  res.json({
-    simulated,
-    queued: !simulated,
-    commandId,
-    message: simulated ? 'Stir completed in simulation mode.' : 'Stir command queued for the device (expires in 2 minutes).',
-    lastStirAt: fresh.lastStirAt,
-    nextStirAt: stirInfo.nextStirAt,
-    counters: nextDayCounters(fresh),
-    reading,
-  });
+  const latest = await SensorReading.findOne({ deviceId: device.deviceId }).sort({ timestamp: -1 }).lean();
+  const block = stirBlockReason({ device, batch, settings, latest });
+  if (block) throw new HttpError(409, block);
+  const result = await performStir({ device, batch, settings, actor: req.user, automatic: false, req });
+  res.json(result);
 }));
 
 router.post('/devices/:deviceId/spray', asyncHandler(async (req, res) => {

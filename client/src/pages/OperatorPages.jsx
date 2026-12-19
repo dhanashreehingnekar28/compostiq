@@ -208,6 +208,7 @@ export function OperatorDashboard() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge tone={statusBadgeTone(data.status?.code)}>{data.status?.label || titleCase(data.status?.code)}</Badge>
               {dev.simulation ? <DemoBadge label="Simulation mode" /> : null}
+              <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Auto-stir ON' : 'Auto-stir OFF'}</Badge>
               {dev.emergencyStop ? <Badge tone="red">Emergency stop active</Badge> : null}
               <span style={{ color: 'var(--muted)' }}>Last seen {relativeTime(dev.lastSeenAt)}</span>
             </div>
@@ -323,6 +324,11 @@ export function OperatorDashboard() {
                     <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>
                       Every {stir.intervalHours} h · last stirred {stir.lastStirAt ? relativeTime(stir.lastStirAt) : 'never'} · next {stir.nextStirAt ? fmtDateTime(stir.nextStirAt) : '—'}
                     </p>
+                    <p className="mt-1 text-[11px] font-medium" style={{ color: data.autoStir?.enabled ? 'var(--brand)' : 'var(--muted)' }}>
+                      Auto-stir {data.autoStir?.enabled ? 'ON' : 'OFF'}
+                      {data.autoStir?.enabled && stir.nextStirAt ? ` · next auto-stir in ${stir.due ? '0 min (next check)' : countdown(remaining)}` : ''}
+                      {data.autoStir?.enabled && data.autoStir?.blockedReason ? ` · currently blocked: ${data.autoStir.blockedReason}` : ''}
+                    </p>
                   </>
                 ) : <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>No open batch to stir.</p>}
                 {data.counters ? <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>Today ({data.counters.date}): {data.counters.stirCount} stir / {s.motorDailyLimit ?? 6} max · {num(data.counters.sprayLitres, 2)} L sprayed</p> : null}
@@ -433,6 +439,7 @@ export function OperatorControls() {
   const batch = data?.batch;
   const limits = data?.limits;
   const sim = Boolean(dev?.simulation);
+  const autoRemaining = useCountdown(data?.autoStir?.nextStirAt || null);
   const moisture = r?.moisture;
   const isDry = moisture != null && moisture < (limits?.moistureLow ?? 38);
   const isWet = moisture != null && moisture > (limits?.moistureHigh ?? 62);
@@ -561,6 +568,7 @@ export function OperatorControls() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge tone={statusBadgeTone(data.status?.code)}>{data.status?.label || titleCase(data.status?.code)}</Badge>
               {dev.simulation ? <DemoBadge label="Simulation mode" /> : <Badge tone="outline">Hardware unit</Badge>}
+              <Badge tone={data.autoStir?.enabled ? 'green' : 'gray'}>{data.autoStir?.enabled ? 'Auto-stir ON' : 'Auto-stir OFF'}</Badge>
               {batch ? <Badge tone="outline">Batch {batch.batchId} · {batch.stage}</Badge> : <Badge tone="gray">No open batch</Badge>}
             </div>
           ) : null}
@@ -621,7 +629,10 @@ export function OperatorControls() {
                 <p className="flex justify-between gap-2"><span>Last stirred</span><span className="font-medium">{dev.lastStirAt ? relativeTime(dev.lastStirAt) : 'Never'}</span></p>
                 <p className="flex justify-between gap-2"><span>Today</span><span className="font-medium">{limits?.stirsToday ?? 0} / {limits?.motorDailyLimit ?? 6} stirs</span></p>
                 <p className="flex justify-between gap-2"><span>Stirring status</span><span className="font-medium">{data.stirInfo?.due ? 'Due now' : data.stirInfo ? countdown(data.stirInfo.remainingMs || 0) + ' to next' : '—'}</span></p>
+                <p className="flex justify-between gap-2"><span>Auto-stir</span><span className="font-medium">{data.autoStir?.enabled ? 'ON' : 'OFF'}</span></p>
+                <p className="flex justify-between gap-2"><span>Next auto-stir</span><span className="font-medium">{data.autoStir?.enabled ? (data.autoStir?.due ? 'Next server check' : `in ${countdown(autoRemaining)}`) : 'Paused'}</span></p>
               </div>
+              {data.autoStir?.enabled && data.autoStir?.blockedReason ? <p className="mt-3 text-xs" style={{ color: 'var(--warn)' }}>Auto-stir blocked: {data.autoStir.blockedReason}</p> : null}
               {blockReason('stir') ? <p className="mt-3 text-xs" style={{ color: 'var(--warn)' }}>{blockReason('stir')}</p> : null}
               <Button className="mt-4 w-full" icon={RefreshCw} disabled={Boolean(blockReason('stir'))} onClick={() => { setStirResult(null); setStirOpen(true); }}>Stir now</Button>
             </Card>

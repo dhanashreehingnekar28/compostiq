@@ -1069,14 +1069,21 @@ export function PlatformSystem() {
   const [saving, setSaving] = useState(false);
 
   const baseValues = settings.data?.values || {};
+  const settingMeta = useMemo(() => {
+    const out = {};
+    for (const g of settings.data?.groups || []) for (const item of g.items || []) out[item.key] = item;
+    return out;
+  }, [settings.data]);
   const changed = useMemo(() => {
     const out = {};
     for (const [k, v] of Object.entries(edits)) {
       if (v === '' || v == null) continue;
-      if (Number(v) !== Number(baseValues[k])) out[k] = Number(v);
+      if (settingMeta[k]?.type === 'boolean') {
+        if (Boolean(v) !== Boolean(baseValues[k])) out[k] = Boolean(v);
+      } else if (Number(v) !== Number(baseValues[k])) out[k] = Number(v);
     }
     return out;
-  }, [edits, baseValues]);
+  }, [edits, baseValues, settingMeta]);
   const changedCount = Object.keys(changed).length;
 
   const resetEdits = () => { setEdits({}); setSaveErr(''); };
@@ -1156,28 +1163,42 @@ export function PlatformSystem() {
                   <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {g.items.map((item) => {
                       const val = edits[item.key] !== undefined ? edits[item.key] : item.value;
-                      const isChanged = edits[item.key] !== undefined && Number(edits[item.key]) !== Number(item.value);
+                      const isChanged = edits[item.key] !== undefined && (item.type === 'boolean'
+                        ? Boolean(edits[item.key]) !== Boolean(item.value)
+                        : Number(edits[item.key]) !== Number(item.value));
                       return (
                         <div key={item.key} className="card-soft p-3.5" style={isChanged ? { borderColor: 'var(--brand)' } : undefined}>
                           <label htmlFor={`set-${item.key}`} className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
                             <span>{item.label}</span>
                             {isChanged ? <Badge tone="brand">Changed</Badge> : null}
                           </label>
-                          <div className="mt-2 flex items-center gap-2">
-                            <input
-                              id={`set-${item.key}`}
-                              type="number"
-                              className="input"
-                              value={val}
-                              min={item.min}
-                              max={item.max}
-                              step="any"
-                              onChange={(e) => setEdits((s) => ({ ...s, [item.key]: e.target.value }))}
-                            />
-                            <span className="shrink-0 text-xs font-medium" style={{ color: 'var(--muted)' }}>{item.unit}</span>
-                          </div>
+                          {item.type === 'boolean' ? (
+                            <label htmlFor={`set-${item.key}`} className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
+                              <input
+                                id={`set-${item.key}`}
+                                type="checkbox"
+                                checked={Boolean(val)}
+                                onChange={(e) => setEdits((s) => ({ ...s, [item.key]: e.target.checked }))}
+                              />
+                              <span className="font-medium">{val ? 'ON' : 'OFF'}</span>
+                            </label>
+                          ) : (
+                            <div className="mt-2 flex items-center gap-2">
+                              <input
+                                id={`set-${item.key}`}
+                                type="number"
+                                className="input"
+                                value={val}
+                                min={item.min}
+                                max={item.max}
+                                step="any"
+                                onChange={(e) => setEdits((s) => ({ ...s, [item.key]: e.target.value }))}
+                              />
+                              <span className="shrink-0 text-xs font-medium" style={{ color: 'var(--muted)' }}>{item.unit}</span>
+                            </div>
+                          )}
                           <p className="mt-1.5 text-[11px]" style={{ color: 'var(--muted)' }}>{item.help}</p>
-                          <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>Allowed {item.min}–{item.max} {item.unit} · current {item.value} {item.unit}</p>
+                          <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>{item.type === 'boolean' ? `Current ${item.value ? 'ON' : 'OFF'}` : `Allowed ${item.min}–${item.max} ${item.unit} · current ${item.value} ${item.unit}`}</p>
                         </div>
                       );
                     })}

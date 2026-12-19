@@ -23,6 +23,7 @@ const { seedDatabase } = await import('../src/seed.js');
 const { Device, Batch, Listing, Order, User, Household, Deposit, SensorReading, Alert } = await import('../src/models.js');
 const { processReading } = await import('../src/services/operations.js');
 const { getSettings } = await import('../src/services/core.js');
+const { autoStirTick } = await import('../src/services/stirring.js');
 
 let server;
 let baseUrl;
@@ -910,4 +911,98 @@ test('assistant chat requires auth, validates input and uses a server-built role
     config.groqModel = original.model;
     await new Promise((resolve) => mock.close(resolve));
   }
+});
+
+test('automatic stirring runs when due, logs an automatic event and reuses the manual limits', async () => {
+  const operator = await login('operator');
+  const settings = await getSettings();
+  assert.equal(settings.autoStirEnabled, true, 'auto-stir defaults ON');
+  const device = await Device.findOne({ deviceId: 'GM-BIN-01' });
+  const batch = await Batch.findOne({ deviceId: 'GM-BIN-01', harvest: null });
+  assert.ok(device && batch);
+  device.emergencyStop = false;
+  device.emergencyStopAt = null;
+  device.counters = { date: '', stirCount: 0, sprayLitres: 0 };
+  device.lastStirAt = new Date(Date.now() - (settings.stirIntervalHours + 1) * 3600 * 1000);
+  await device.save();
+  const eventsBefore = batch.events.length;
+
+  const tick = await autoStirTick();
+  assert.ok(tick.stirred >= 1, `expected at least one automatic stir, got ${JSON.stringify(tick)}`);
+
+  const fresh = await Device.findById(device._id);
+  assert.ok(fresh.lastStirAt && Date.now() - new Date(fresh.lastStirAt).getTime() < 60000, 'lastStirAt was updated');
+  const freshBatch = await Batch.findById(batch._id);
+  const autoEvent = freshBatch.events.slice(eventsBefore).find((e) => e.type === 'stir' && e.byName === 'System (auto)');
+  assert.ok(autoEvent, 'automatic stir event was appended to the batch');
+  assert.equal(autoEvent.data.automatic, true);
+  assert.equal(autoEvent.data.simulated, true);
+
+  const platform = await login('platform_admin');
+  const audit = await api('GET', '/api/platform/audit?action=device_command&limit=60', { token: platform.accessToken });
+  assert.ok(audit.json.logs.some((l) => l.details?.command === 'stir' && l.details?.automatic === true), 'automatic stir is audited');
+
+  const controls = await api('GET', '/api/operator/devices/GM-BIN-01/controls', { token: operator.accessToken });
+  assert.equal(controls.status, 200, controls.text);
+  assert.equal(controls.json.autoStir.enabled, true);
+  assert.ok(controls.json.autoStir.nextStirAt, 'controls expose the next auto-stir time');
+});
+
+test('automatic stirring is blocked by interlocks and raises an alert with the reason', async () => {
+  const settings = await getSettings();
+  const device = await Device.findOne({ deviceId: 'GM-BIN-01' });
+  const batch = await Batch.findOne({ deviceId: 'GM-BIN-01', harvest: null });
+  device.lastStirAt = new Date(Date.now() - (settings.stirIntervalHours + 2) * 3600 * 1000);
+  device.emergencyStop = true;
+  device.emergencyStopAt = new Date();
+  device.counters = { date: '', stirCount: 0, sprayLitres: 0 };
+  await device.save();
+  const before = new Date(device.lastStirAt).getTime();
+  const eventsBefore = batch.events.length;
+
+  const tick = await autoStirTick();
+  assert.ok(tick.blocked >= 1, `expected a blocked auto-stir, got ${JSON.stringify(tick)}`);
+
+  const fresh = await Device.findById(device._id);
+  assert.equal(new Date(fresh.lastStirAt).getTime(), before, 'stir must not run while blocked');
+  const alert = await Alert.findOne({ deviceId: 'GM-BIN-01', type: 'stir_blocked', status: { $in: ['open', 'acknowledged'] } }).lean();
+  assert.ok(alert, 'blocked alert was raised');
+  assert.match(alert.message, /Emergency stop is active/i);
+  assert.match(alert.data.reason, /Emergency stop is active/i);
+  const freshBatch = await Batch.findById(batch._id);
+  const newStirEvents = freshBatch.events.slice(eventsBefore).filter((e) => ['stir', 'stir_queued'].includes(e.type));
+  assert.equal(newStirEvents.length, 0, 'no stir event is logged when blocked');
+
+  // Reset so later checks and the demo continue normally.
+  fresh.emergencyStop = false;
+  fresh.emergencyStopAt = null;
+  await fresh.save();
+});
+
+test('automatic stirring can be switched off in platform settings', async () => {
+  const platform = await login('platform_admin');
+  const settings = await getSettings();
+  const device = await Device.findOne({ deviceId: 'GM-BIN-01' });
+  const batch = await Batch.findOne({ deviceId: 'GM-BIN-01', harvest: null });
+  assert.ok(batch);
+
+  const off = await api('PUT', '/api/platform/settings', { token: platform.accessToken, body: { values: { autoStirEnabled: false } } });
+  assert.equal(off.status, 200, off.text);
+  assert.equal(off.json.values.autoStirEnabled, false);
+
+  device.lastStirAt = new Date(Date.now() - (settings.stirIntervalHours + 3) * 3600 * 1000);
+  await device.save();
+  const before = new Date(device.lastStirAt).getTime();
+  const tick = await autoStirTick();
+  assert.equal(tick.disabled, true);
+  assert.equal(tick.stirred, 0);
+  const fresh = await Device.findById(device._id);
+  assert.equal(new Date(fresh.lastStirAt).getTime(), before, 'no stir runs while the setting is OFF');
+
+  const bad = await api('PUT', '/api/platform/settings', { token: platform.accessToken, body: { values: { autoStirEnabled: 'maybe' } } });
+  assert.equal(bad.status, 422);
+
+  const on = await api('PUT', '/api/platform/settings', { token: platform.accessToken, body: { values: { autoStirEnabled: true } } });
+  assert.equal(on.status, 200, on.text);
+  assert.equal(on.json.values.autoStirEnabled, true);
 });
