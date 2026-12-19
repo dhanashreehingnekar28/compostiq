@@ -108,7 +108,6 @@ node src/seed.js --force
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Chat model on the OpenAI-compatible Groq endpoint. |
 | `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Base URL of the OpenAI-compatible chat completions endpoint. |
 | `ASSISTANT_RATE_LIMIT_MAX` | `30` | Per-user assistant requests allowed per 10 minutes. |
-| `LAB_REPORTS_DIR` | `server/uploads/lab-reports` | Local folder for uploaded lab report files (PDF, PNG or JPEG up to 3 MB). Gitignored; report metadata and parameters are stored on the batch. |
 
 No ESP32 keys belong in `.env`. Each device gets its own key, shown once on
 registration/rotation in **Platform Admin → Network**, and stored only as a
@@ -188,13 +187,19 @@ disclaimer.
   edible-crop claims are made without an attached lab report. After harvest, the
   Processing Operator can attach a structured lab report from **Batches → Lab
   report**: laboratory name, report number, report/sample dates, optional
-  parameters and summary, plus a PDF, PNG or JPEG file (up to 3 MB, content
-  checked on the server). Reports can be replaced or removed; every action is
-  recorded in the batch event log and audit trail. The file is downloadable only
-  by signed-in staff of that society (never public, storage path never exposed).
-  Buyer matching cites the report number and laboratory only when a report is
-  attached; otherwise it says **Not on record** and makes no claim. Estimates
-  remain estimates even when a report is attached.
+  parameters and summary, plus a PDF, PNG or JPEG file (up to 5 MB, content
+  checked on the server). Files are stored in MongoDB GridFS (`labReportFiles`
+  bucket), so they survive redeploys alongside the data; report metadata and
+  parameters are stored on the batch. Reports can be replaced or removed; old
+  GridFS files are deleted, and attach, replace and remove each write explicit
+  batch events and separate audit actions. The file is downloadable only by
+  signed-in staff of that society (never public, GridFS id never exposed). If a
+  GridFS file is missing, the server reports the file as unavailable and the
+  operator/society UI shows a clear **Report unavailable** state instead of a
+  broken link; the download route returns a clear 404. Buyer matching cites the
+  report number and laboratory only when a report is attached; otherwise it says
+  **Not on record** and makes no claim. Estimates remain estimates even when a
+  report is attached.
 - **Personal data** is minimal: households are pseudonymous (HH-001 …); the
   passport is public, read-only and contains no personal data.
 - **Money and stock**: prices, stock, discounts and order totals are calculated
@@ -211,7 +216,7 @@ disclaimer.
 - Per-device API keys stored hashed and rotatable; no hard-coded key fallback in
   server or firmware.
 - Append-only audit log for login, failed login, role changes, deactivation,
-  device commands, inspections, harvest approvals, lab report attach/remove,
+  device commands, inspections, harvest approvals, lab report attach/replace/remove,
   listings, order status and settings changes (exportable as CSV from Platform
   Admin → System).
 - **Secrets:** `server/.env` and `firmware/**/secrets.h` are gitignored. If a
@@ -241,7 +246,8 @@ admin user/settings/audit-export checks, automatic stirring (due, blocked with
 alert, per-society switch controlled by the Society Administrator while the old
 platform-wide setting is rejected), buyer matching from recorded data, reading
 source/last-hardware-reading reporting, and lab report validation/upload/replace/
-remove with matching citing it only when present.
+remove (GridFS storage, 5 MB cap, explicit replace audit, unavailable-file state)
+with matching citing it only when present.
 
 For a short speaker walkthrough, the requirement-to-tab map and the list of
 hardware-only items, see [`DEMO.md`](DEMO.md).
@@ -291,9 +297,10 @@ Implements the deposit handshake and actuator control for a real bin:
   on or off per society by the Society Administrator in Unit Monitor or by the
   Platform Administrator when editing a society; alerts with the block reason
   when it cannot run), structured lab-report attachment per harvested batch
-  (validated PDF/PNG/JPEG file + recorded parameters, private download,
-  audited, removed/replaced safely) and buyer matching with indicative price
-  from recorded data only, citing a lab report only when attached.
+  (validated PDF/PNG/JPEG file up to 5 MB stored in MongoDB GridFS + recorded
+  parameters, private download, unavailable-file message, audited attach/replace/
+  remove) and buyer matching with indicative price from recorded data only,
+  citing a lab report only when attached.
 - Unmistakable **Live hardware** vs **Simulated** reading badges and per-device
   last hardware reading time in the Operator Dashboard/Controls and Society Unit
   Monitor; demo walkthrough in [`DEMO.md`](DEMO.md).

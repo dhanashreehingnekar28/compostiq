@@ -48,6 +48,4 @@ export const config = {
   groqModel: (process.env.GROQ_MODEL || 'openai/gpt-oss-120b').trim(),
   groqBaseUrl: (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
   assistantRateLimitMax: Number(process.env.ASSISTANT_RATE_LIMIT_MAX || 30),
-  // Uploaded lab report attachments (PDF/PNG/JPEG metadata stored on the batch).
-  labReportsDir: process.env.LAB_REPORTS_DIR || path.resolve(__dirname, '..', 'uploads', 'lab-reports'),
 };

@@ -864,13 +864,19 @@ export function SocietyStore() {
                         ) : null}
                         {b.labReport ? (
                           <div className="mt-2 rounded-xl px-3 py-2.5 text-xs" style={{ background: 'var(--surface)' }}>
-                            <p className="flex flex-wrap items-center gap-1.5 font-semibold"><FlaskConical size={13} aria-hidden="true" /> Lab report: {b.labReport.reportNumber} <Badge tone="green">On record</Badge></p>
+                            <p className="flex flex-wrap items-center gap-1.5 font-semibold"><FlaskConical size={13} aria-hidden="true" /> Lab report: {b.labReport.reportNumber} <Badge tone={b.labReport.file?.available === false ? 'amber' : 'green'}>{b.labReport.file?.available === false ? 'Report unavailable' : 'On record'}</Badge></p>
                             <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-2)' }}>
                               {b.labReport.labName} · reported {fmtDate(b.labReport.reportedAt)}{b.labReport.sampleDate ? ` · sampled ${fmtDate(b.labReport.sampleDate)}` : ''}{b.labReport.parameters?.length ? ` · ${b.labReport.parameters.length} recorded parameter${b.labReport.parameters.length === 1 ? '' : 's'}` : ''}
                             </p>
-                            <button type="button" className="link mt-1 inline-flex items-center gap-1 text-xs" onClick={() => downloadLabReport(b.batchId, b.labReport.file?.originalName)}>
-                              <FileText size={13} aria-hidden="true" /> Open lab report file
-                            </button>
+                            {b.labReport.file?.available === false ? (
+                              <p className="mt-1 flex items-start gap-1 text-xs font-medium" style={{ color: 'var(--danger)' }} role="status">
+                                <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Report unavailable — the attached lab report file could not be found in storage.
+                              </p>
+                            ) : (
+                              <button type="button" className="link mt-1 inline-flex items-center gap-1 text-xs" onClick={() => downloadLabReport(b.batchId, b.labReport.file?.originalName)}>
+                                <FileText size={13} aria-hidden="true" /> Open lab report file
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>Lab report: not on record. No nutrient, organic or edible-crop claim is made and buyer matching cites a report only when one is attached.</p>

@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import fs from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import {
   Alert,
@@ -40,7 +39,7 @@ import {
   isBatchListable,
 } from '../services/estimates.js';
 import { buyerMatchesForBatch } from '../services/marketplace.js';
-import { labReportFilePath, serializeLabReport } from '../services/labReports.js';
+import { serializeLabReportWithAvailability, streamLabReportFile } from '../services/labReports.js';
 
 const router = express.Router();
 router.use(authRequired, requireRole('society_admin'));
@@ -551,7 +550,7 @@ router.get('/inventory', asyncHandler(async (req, res) => {
       qualityScore: quality.score,
       priceSuggestion: quality.priceSuggestion,
       buyerMatches,
-      labReport: serializeLabReport(b.labReport),
+      labReport: await serializeLabReportWithAvailability(b.labReport),
       passportToken: b.passportToken,
       seededDemo: Boolean(b.seededDemo),
       activeListings: listings.filter((l) => ['active', 'pending_approval', 'paused'].includes(l.status)).length,
@@ -581,18 +580,7 @@ router.get('/inventory/:batchId/lab-report/file', asyncHandler(async (req, res) 
   const society = await getSociety(req);
   const batch = await Batch.findOne({ societyId: society._id, batchId: String(req.params.batchId) }).lean();
   if (!batch) throw new HttpError(404, 'Batch not found in your society');
-  const file = batch.labReport?.file;
-  const filePath = labReportFilePath(file);
-  if (!filePath) throw new HttpError(404, 'No lab report file is attached to this batch');
-  try {
-    await fs.access(filePath);
-  } catch {
-    throw new HttpError(404, 'Lab report file is missing from storage');
-  }
-  res.setHeader('Content-Type', file.mimeType);
-  res.setHeader('Content-Disposition', `inline; filename="${String(file.originalName || 'lab-report').replace(/"/g, '')}"`);
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.sendFile(filePath);
+  await streamLabReportFile(batch.labReport?.file, res);
 }));
 
 router.get('/reviews', asyncHandler(async (req, res) => {

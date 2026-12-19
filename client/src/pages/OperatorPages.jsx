@@ -1074,7 +1074,7 @@ function readFileAsBase64(file) {
 }
 
 const LAB_FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
-const LAB_FILE_MAX_BYTES = 3 * 1024 * 1024;
+const LAB_FILE_MAX_BYTES = 5 * 1024 * 1024;
 const blankParam = () => ({ name: '', value: '', unit: '', method: '' });
 
 function LabReportSection({ batch, onChanged }) {
@@ -1119,7 +1119,7 @@ function LabReportSection({ batch, onChanged }) {
     }
     if (picked.size > LAB_FILE_MAX_BYTES) {
       setFile(null);
-      setErr('Lab report file must be 3 MB or smaller.');
+      setErr('Lab report file must be 5 MB or smaller.');
       e.target.value = '';
       return;
     }
@@ -1150,7 +1150,7 @@ function LabReportSection({ batch, onChanged }) {
         parameters: filled.map((p) => ({ name: p.name.trim(), value: p.value.trim(), unit: p.unit.trim(), method: p.method.trim() })),
         file: { fileName: file.name, mimeType: file.type, dataBase64 },
       });
-      toast(`Lab report ${form.reportNumber.trim()} attached to batch ${batch.batchId}.`, 'success');
+      toast(`Lab report ${form.reportNumber.trim()} ${report ? 'replaced' : 'attached'} on batch ${batch.batchId}.`, 'success');
       setOpen(false);
       onChanged();
     } catch (e) { setErr(errorMessage(e)); }
@@ -1181,7 +1181,7 @@ function LabReportSection({ batch, onChanged }) {
           title="Lab report"
           subtitle="Structured laboratory analysis recorded for this batch"
           icon={FlaskConical}
-          action={<Badge tone={report ? 'green' : 'gray'}>{report ? 'On record' : 'Not on record'}</Badge>}
+          action={<Badge tone={report ? (report.file?.available === false ? 'amber' : 'green') : 'gray'}>{report ? (report.file?.available === false ? 'Report unavailable' : 'On record') : 'Not on record'}</Badge>}
         />
         {report ? (
           <>
@@ -1218,13 +1218,19 @@ function LabReportSection({ batch, onChanged }) {
                 </table>
               </div>
             ) : <p className="mt-3 text-xs" style={{ color: 'var(--muted)' }}>No parameters were entered; the attached file is the lab report record.</p>}
+            {report.file?.available === false ? (
+              <div className="mt-3 rounded-xl px-3 py-2.5 text-xs" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }} role="status">
+                <p className="flex items-center gap-1.5 font-semibold"><TriangleAlert size={13} aria-hidden="true" /> Report unavailable</p>
+                <p className="mt-0.5">The recorded report details are still shown, but the attached file could not be found in storage. Replace the lab report to upload the file again.</p>
+              </div>
+            ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" icon={FileText} onClick={doDownload}>Open attached file</Button>
+              <Button variant="secondary" size="sm" icon={FileText} onClick={doDownload} disabled={report.file?.available === false}>Open attached file</Button>
               <Button variant="secondary" size="sm" icon={Upload} onClick={openModal}>Replace lab report</Button>
               <Button variant="dangerOutline" size="sm" icon={Trash2} onClick={() => setRemoveOpen(true)}>Remove</Button>
             </div>
             <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>
-              File: {report.file?.originalName || 'attached'} ({Math.ceil((report.file?.sizeBytes || 0) / 1024)} KB). Nutrient, organic or edible-crop claims may cite only values recorded in this lab report; estimates elsewhere remain estimates.
+              File: {report.file?.originalName || 'attached'} ({Math.ceil((report.file?.sizeBytes || 0) / 1024)} KB){report.file?.available === false ? ' — report unavailable' : ''}. Nutrient, organic or edible-crop claims may cite only values recorded in this lab report; estimates elsewhere remain estimates.
             </p>
           </>
         ) : (
@@ -1244,7 +1250,7 @@ function LabReportSection({ batch, onChanged }) {
         open={open}
         onClose={() => { if (!busy) setOpen(false); }}
         title={report ? 'Replace lab report' : 'Attach lab report'}
-        subtitle={`Batch ${batch.batchId} · PDF, PNG or JPEG up to 3 MB`}
+        subtitle={`Batch ${batch.batchId} · PDF, PNG or JPEG up to 5 MB`}
         size="lg"
         footer={
           <>

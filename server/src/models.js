@@ -198,7 +198,7 @@ const labReportParameterSchema = new Schema(
 
 const labReportFileSchema = new Schema(
   {
-    storedName: { type: String, required: true },
+    fileId: { type: Schema.Types.ObjectId, required: true },
     originalName: { type: String, required: true },
     mimeType: { type: String, required: true },
     sizeBytes: { type: Number, required: true, min: 1 },

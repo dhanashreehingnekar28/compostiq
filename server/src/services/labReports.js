@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
+import mongoose from 'mongoose';
 import path from 'node:path';
 import { z } from 'zod';
-import { config } from '../config.js';
 import { HttpError } from '../utils.js';
 
-export const LAB_REPORT_MAX_BYTES = 3 * 1024 * 1024;
+export const LAB_REPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const LAB_REPORT_MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+export const LAB_REPORT_GRIDFS_BUCKET = 'labReportFiles';
 
 const MIME_EXTENSIONS = {
   'application/pdf': '.pdf',
@@ -33,7 +33,8 @@ const labReportInputSchema = z.object({
   file: z.object({
     fileName: z.string().trim().min(1, 'Choose a lab report file').max(160, 'File name must be 160 characters or fewer'),
     mimeType: z.enum(LAB_REPORT_MIME_TYPES, { message: 'Lab report must be a PDF, PNG or JPEG file' }),
-    dataBase64: z.string().min(1, 'Choose a lab report file').max(4_500_000, 'Lab report file must be 3 MB or smaller'),
+    // Base64 of a 5 MB file is ~6.7 MB; the decoded buffer is checked against the exact limit below.
+    dataBase64: z.string().min(1, 'Choose a lab report file').max(8_000_000, 'Lab report file must be 5 MB or smaller'),
   }),
 });
 
@@ -58,6 +59,12 @@ function contentMatchesMime(buffer, mimeType) {
   return false;
 }
 
+function getBucket() {
+  const db = mongoose.connection?.db;
+  if (!db) throw new HttpError(503, 'Lab report storage is not available');
+  return new mongoose.mongo.GridFSBucket(db, { bucketName: LAB_REPORT_GRIDFS_BUCKET });
+}
+
 export function parseLabReportInput(body) {
   const parsed = labReportInputSchema.safeParse(body);
   if (!parsed.success) throw new HttpError(422, parsed.error.issues[0]?.message || 'Invalid lab report data');
@@ -75,7 +82,7 @@ export function parseLabReportInput(body) {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(rawBase64)) throw new HttpError(422, 'Lab report file is not valid base64 data');
   const buffer = Buffer.from(rawBase64, 'base64');
   if (!buffer.length) throw new HttpError(422, 'Choose a lab report file');
-  if (buffer.length > LAB_REPORT_MAX_BYTES) throw new HttpError(422, 'Lab report file must be 3 MB or smaller');
+  if (buffer.length > LAB_REPORT_MAX_BYTES) throw new HttpError(422, 'Lab report file must be 5 MB or smaller');
   if (!contentMatchesMime(buffer, data.file.mimeType)) {
     throw new HttpError(422, 'Lab report file content does not match its declared PDF, PNG or JPEG type');
   }
@@ -101,35 +108,71 @@ export function parseLabReportInput(body) {
 }
 
 export async function saveLabReportFile({ originalName, mimeType, buffer }) {
-  const dir = path.resolve(config.labReportsDir);
-  await fs.mkdir(dir, { recursive: true });
-  const storedName = `${crypto.randomBytes(18).toString('hex')}${MIME_EXTENSIONS[mimeType] || '.bin'}`;
-  await fs.writeFile(path.join(dir, storedName), buffer);
-  return { storedName, originalName, mimeType, sizeBytes: buffer.length };
+  const bucket = getBucket();
+  const internalName = `${crypto.randomBytes(18).toString('hex')}${MIME_EXTENSIONS[mimeType] || '.bin'}`;
+  const upload = bucket.openUploadStream(internalName, {
+    contentType: mimeType,
+    metadata: { originalName, mimeType },
+  });
+  await new Promise((resolve, reject) => {
+    upload.once('error', reject);
+    upload.once('finish', resolve);
+    upload.end(buffer);
+  });
+  return {
+    fileId: upload.id,
+    originalName,
+    mimeType,
+    sizeBytes: buffer.length,
+  };
 }
 
-export function labReportFilePath(file) {
-  if (!file?.storedName) return null;
-  const dir = path.resolve(config.labReportsDir);
-  const resolved = path.resolve(dir, file.storedName);
-  if (!resolved.startsWith(dir + path.sep)) throw new HttpError(400, 'Invalid lab report file path');
-  return resolved;
+export async function labReportFileExists(file) {
+  if (!file?.fileId) return false;
+  const bucket = getBucket();
+  const found = await bucket.find({ _id: file.fileId }).limit(1).toArray();
+  return found.length > 0;
 }
 
 export async function deleteLabReportFile(file) {
-  const target = labReportFilePath(file);
-  if (!target) return;
+  if (!file?.fileId) return;
+  const bucket = getBucket();
   try {
-    await fs.unlink(target);
+    const found = await bucket.find({ _id: file.fileId }).limit(1).toArray();
+    if (!found.length) return;
+    await bucket.delete(file.fileId);
   } catch (err) {
-    if (err?.code !== 'ENOENT') throw err;
+    if (err?.code === 'ENOENT' || /FileNotFound|File not found/i.test(err?.message || '')) return;
+    throw err;
   }
 }
 
-export function serializeLabReport(report) {
+export async function streamLabReportFile(file, res) {
+  if (!file?.fileId) throw new HttpError(404, 'No lab report file is attached to this batch');
+  const bucket = getBucket();
+  const found = await bucket.find({ _id: file.fileId }).limit(1).toArray();
+  if (!found.length) throw new HttpError(404, 'Lab report file is unavailable');
+  const downloadName = safeOriginalName(file.originalName || 'lab-report');
+  res.setHeader('Content-Type', file.mimeType || found[0].contentType || 'application/octet-stream');
+  res.setHeader('Content-Length', String(found[0].length));
+  res.setHeader('Content-Disposition', `inline; filename="${downloadName.replace(/"/g, '')}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  await new Promise((resolve, reject) => {
+    const stream = bucket.openDownloadStream(file.fileId);
+    stream.once('error', reject);
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    stream.pipe(res);
+  }).catch((err) => {
+    if (!res.headersSent) throw err;
+    res.destroy(err);
+  });
+}
+
+export function serializeLabReport(report, { fileAvailable = true } = {}) {
   if (!report) return null;
   const r = typeof report.toObject === 'function' ? report.toObject() : report;
-  if (!r.labName || !r.reportNumber || !r.reportedAt || !r.file?.storedName) return null;
+  if (!r.labName || !r.reportNumber || !r.reportedAt || !r.file?.fileId) return null;
   return {
     labName: r.labName,
     reportNumber: r.reportNumber,
@@ -146,10 +189,19 @@ export function serializeLabReport(report) {
       originalName: r.file.originalName,
       mimeType: r.file.mimeType,
       sizeBytes: r.file.sizeBytes,
+      available: fileAvailable !== false,
     },
     uploadedByName: r.uploadedByName || '',
     uploadedAt: r.uploadedAt || null,
   };
+}
+
+export async function serializeLabReportWithAvailability(report) {
+  const base = serializeLabReport(report);
+  if (!base) return null;
+  const r = typeof report.toObject === 'function' ? report.toObject() : report;
+  const fileAvailable = await labReportFileExists(r.file);
+  return serializeLabReport(r, { fileAvailable });
 }
 
 export function hasLabReportOnRecord(batch) {

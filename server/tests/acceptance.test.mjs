@@ -5,10 +5,7 @@
  */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/compostiq_test';
@@ -18,7 +15,6 @@ process.env.ENABLE_SIMULATOR = 'false';
 process.env.AUTO_SEED = 'true';
 process.env.AUTH_RATE_LIMIT_MAX = '2000';
 process.env.SEED_DEMO_PASSWORD = 'Demo@1234';
-process.env.LAB_REPORTS_DIR = path.join(os.tmpdir(), `compostiq-test-lab-reports-${process.pid}`);
 
 const mongoose = (await import('mongoose')).default;
 const { connectDb } = await import('../src/db.js');
@@ -78,7 +74,6 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   await mongoose.disconnect();
-  await fs.rm(process.env.LAB_REPORTS_DIR, { recursive: true, force: true }).catch(() => {});
 });
 
 test('demo login issues an access token and an httpOnly refresh cookie', async () => {
@@ -1134,7 +1129,7 @@ test('readings expose live-hardware vs simulated source and last hardware readin
   assert.equal(simControls.json.device.lastHardwareReadingAt, null);
 });
 
-test('lab report schema and upload flow attach a validated file and matching cites it only when present', async () => {
+test('lab report schema and upload flow store validated files in GridFS and matching cites them only when present', async () => {
   const operator = await login('operator');
   const society = await login('society_admin');
   const resident = await login('resident');
@@ -1153,6 +1148,11 @@ test('lab report schema and upload flow attach a validated file and matching cit
     ],
     file: { fileName: 'lab-report.pdf', mimeType: 'application/pdf', dataBase64: pdfBase64 },
   };
+  const gridBucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'labReportFiles' });
+  const gridFiles = () => mongoose.connection.db.collection('labReportFiles.files');
+  const fetchLabFile = (url, token) => fetch(`${baseUrl}${url}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
 
   // Only the Processing Operator can attach/remove, and only after harvest.
   const deniedSociety = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: society.accessToken, body: goodBody });
@@ -1175,6 +1175,13 @@ test('lab report schema and upload flow attach a validated file and matching cit
   assert.equal(futureDate.status, 422);
   const badParam = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: { ...goodBody, parameters: [{ name: '', value: '1' }] } });
   assert.equal(badParam.status, 422);
+  const oversizedPdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(5 * 1024 * 1024)]);
+  const tooBig = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', {
+    token: operator.accessToken,
+    body: { ...goodBody, reportNumber: 'LAB-TOO-BIG', file: { fileName: 'too-big.pdf', mimeType: 'application/pdf', dataBase64: oversizedPdf.toString('base64') } },
+  });
+  assert.equal(tooBig.status, 422);
+  assert.match(tooBig.text, /5 MB or smaller/);
 
   // Attach a valid report.
   const attached = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken, body: goodBody });
@@ -1188,15 +1195,18 @@ test('lab report schema and upload flow attach a validated file and matching cit
   assert.equal(report.file.originalName, 'lab-report.pdf');
   assert.equal(report.file.mimeType, 'application/pdf');
   assert.ok(report.file.sizeBytes > 0);
+  assert.equal(report.file.available, true);
   assert.equal('storedName' in report.file, false, 'storage path is never exposed');
-  assert.equal('storedName' in report, false);
+  assert.equal('fileId' in report.file, false, 'GridFS id is never exposed');
+  assert.equal('fileId' in report, false);
   assert.equal(report.uploadedByName, 'Rahul Patil');
-  assert.ok(attached.json.batch.events.some((e) => e.type === 'lab_report' && /LAB-TEST-001/.test(e.title)));
+  assert.ok(attached.json.batch.events.some((e) => e.type === 'lab_report' && /Lab report attached: LAB-TEST-001/.test(e.title)));
 
   // Inventory and buyer matching cite the report.
   const inv = await api('GET', '/api/society/inventory', { token: society.accessToken });
   const invRow = inv.json.batches.find((b) => b.batchId === 'B-2026-012');
   assert.equal(invRow.labReport.reportNumber, 'LAB-TEST-001');
+  assert.equal(invRow.labReport.file.available, true);
   const matches = await api('GET', '/api/society/inventory/B-2026-012/buyer-matches', { token: society.accessToken });
   assert.equal(matches.status, 200, matches.text);
   assert.equal(matches.json.matches.labReport.reportNumber, 'LAB-TEST-001');
@@ -1206,25 +1216,27 @@ test('lab report schema and upload flow attach a validated file and matching cit
   assert.match(top.reason, /Lab report LAB-TEST-001 from Demo Test Labs/);
   assert.equal(top.missing.includes('No lab report on record for this batch'), false);
 
-  // The uploaded file is downloadable by signed-in staff of the society only.
-  const opFile = await fetch(`${baseUrl}/api/operator/batches/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${operator.accessToken}` } });
+  // The uploaded file is stored in GridFS and downloadable by signed-in staff of the society only.
+  const firstStored = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
+  const firstFileId = firstStored.labReport?.file?.fileId;
+  assert.ok(firstFileId, 'GridFS file id is stored on the report');
+  assert.ok(await gridFiles().findOne({ _id: firstFileId }), 'uploaded file exists in GridFS');
+  const opFile = await fetchLabFile('/api/operator/batches/B-2026-012/lab-report/file', operator.accessToken);
   assert.equal(opFile.status, 200);
   assert.match(opFile.headers.get('content-type') || '', /application\/pdf/);
   assert.match(await opFile.text(), /%PDF-1\.4/);
-  const socFile = await fetch(`${baseUrl}/api/society/inventory/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${society.accessToken}` } });
+  const socFile = await fetchLabFile('/api/society/inventory/B-2026-012/lab-report/file', society.accessToken);
   assert.equal(socFile.status, 200);
-  const buyerFile = await fetch(`${baseUrl}/api/operator/batches/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${buyer.accessToken}` } });
+  const buyerFile = await fetchLabFile('/api/operator/batches/B-2026-012/lab-report/file', buyer.accessToken);
   assert.equal(buyerFile.status, 403);
-  const anonFile = await fetch(`${baseUrl}/api/society/inventory/B-2026-012/lab-report/file`);
+  const anonFile = await fetchLabFile('/api/society/inventory/B-2026-012/lab-report/file');
   assert.equal(anonFile.status, 401);
 
   // Audit trail records the attach.
   const audit = await AuditLog.findOne({ action: 'batch.lab_report_attach', 'details.reportNumber': 'LAB-TEST-001' }).lean();
   assert.ok(audit, 'lab report attach is audit-logged');
 
-  // Replace with a PNG report: matching now cites the new report and old file is removed.
-  const firstStored = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
-  assert.ok(firstStored.labReport?.file?.storedName);
+  // Replace with a PNG report: matching cites the new report, the old GridFS file is removed and replace is audited explicitly.
   const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00]);
   const replaced = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', {
     token: operator.accessToken,
@@ -1239,26 +1251,60 @@ test('lab report schema and upload flow attach a validated file and matching cit
   assert.equal(replaced.status, 200, replaced.text);
   assert.equal(replaced.json.batch.labReport.reportNumber, 'LAB-TEST-002');
   assert.equal(replaced.json.batch.labReport.parameters.length, 0);
+  assert.ok(replaced.json.batch.events.some((e) => e.type === 'lab_report' && /Lab report replaced: LAB-TEST-002/.test(e.title)));
   const replacedStored = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
-  assert.notEqual(replacedStored.labReport.file.storedName, firstStored.labReport.file.storedName);
-  await assert.rejects(fs.access(path.join(process.env.LAB_REPORTS_DIR, firstStored.labReport.file.storedName)), /ENOENT/);
+  const secondFileId = replacedStored.labReport.file.fileId;
+  assert.notEqual(String(secondFileId), String(firstFileId));
+  assert.equal(await gridFiles().findOne({ _id: firstFileId }), null, 'old GridFS file is removed on replace');
+  assert.ok(await gridFiles().findOne({ _id: secondFileId }), 'replacement file exists in GridFS');
+  const replaceAudit = await AuditLog.findOne({ action: 'batch.lab_report_replace', 'details.reportNumber': 'LAB-TEST-002' }).lean();
+  assert.ok(replaceAudit, 'lab report replace has its own audit entry');
+  assert.equal(replaceAudit.details.replacedReportNumber, 'LAB-TEST-001');
+  assert.equal((await AuditLog.countDocuments({ action: 'batch.lab_report_attach', 'details.reportNumber': 'LAB-TEST-002' })), 0);
 
-  // Remove the report: matching returns to the honest "Not on record" state.
+  // Remove the report: GridFS file is deleted and matching returns to the honest "Not on record" state.
   const removed = await api('DELETE', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken });
   assert.equal(removed.status, 200, removed.text);
   assert.equal(removed.json.batch.labReport, null);
   assert.ok(removed.json.batch.events.some((e) => e.type === 'lab_report_removed' && /LAB-TEST-002/.test(e.title)));
-  await assert.rejects(fs.access(path.join(process.env.LAB_REPORTS_DIR, replacedStored.labReport.file.storedName)), /ENOENT/);
+  assert.equal(await gridFiles().findOne({ _id: secondFileId }), null, 'GridFS file is removed with the report');
+  const removeAudit = await AuditLog.findOne({ action: 'batch.lab_report_remove', 'details.reportNumber': 'LAB-TEST-002' }).lean();
+  assert.ok(removeAudit, 'lab report remove is audit-logged');
   const matchesAfter = await api('GET', '/api/society/inventory/B-2026-012/buyer-matches', { token: society.accessToken });
   assert.equal(matchesAfter.json.matches.labReport, null);
   const topAfter = matchesAfter.json.matches.buyers[0];
   assert.match(topAfter.data.find((d) => d.label === 'Lab report').value, /Not on record/);
   assert.match(topAfter.reason, /No lab report is on record/);
   assert.ok(topAfter.missing.includes('No lab report on record for this batch'));
-  const fileAfter = await fetch(`${baseUrl}/api/operator/batches/B-2026-012/lab-report/file`, { headers: { authorization: `Bearer ${operator.accessToken}` } });
+  const fileAfter = await fetchLabFile('/api/operator/batches/B-2026-012/lab-report/file', operator.accessToken);
   assert.equal(fileAfter.status, 404);
   const removeAgain = await api('DELETE', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken });
   assert.equal(removeAgain.status, 404);
   const removeDenied = await api('DELETE', '/api/operator/batches/B-2026-012/lab-report', { token: society.accessToken });
   assert.equal(removeDenied.status, 403);
+
+  // A missing GridFS file reports a persistent "Report unavailable" state and a clear 404, not a broken link.
+  const third = await api('PUT', '/api/operator/batches/B-2026-012/lab-report', {
+    token: operator.accessToken,
+    body: { ...goodBody, reportNumber: 'LAB-TEST-003' },
+  });
+  assert.equal(third.status, 200, third.text);
+  assert.equal(third.json.batch.labReport.file.available, true);
+  const thirdStored = await Batch.findOne({ batchId: 'B-2026-012' }).lean();
+  await gridBucket().delete(thirdStored.labReport.file.fileId);
+  const missingDetail = await api('GET', '/api/operator/batches/B-2026-012', { token: operator.accessToken });
+  assert.equal(missingDetail.json.batch.labReport.reportNumber, 'LAB-TEST-003');
+  assert.equal(missingDetail.json.batch.labReport.file.available, false);
+  const missingInv = await api('GET', '/api/society/inventory', { token: society.accessToken });
+  assert.equal(missingInv.json.batches.find((b) => b.batchId === 'B-2026-012').labReport.file.available, false);
+  const unavailableFile = await fetchLabFile('/api/operator/batches/B-2026-012/lab-report/file', operator.accessToken);
+  assert.equal(unavailableFile.status, 404);
+  assert.match(await unavailableFile.text(), /Lab report file is unavailable/);
+  const missingSocietyFile = await fetchLabFile('/api/society/inventory/B-2026-012/lab-report/file', society.accessToken);
+  assert.equal(missingSocietyFile.status, 404);
+  assert.match(await missingSocietyFile.text(), /Lab report file is unavailable/);
+  const removedMissing = await api('DELETE', '/api/operator/batches/B-2026-012/lab-report', { token: operator.accessToken });
+  assert.equal(removedMissing.status, 200, removedMissing.text);
+  assert.equal(removedMissing.json.batch.labReport, null);
+  assert.ok(await AuditLog.findOne({ action: 'batch.lab_report_remove', 'details.reportNumber': 'LAB-TEST-003' }).lean());
 });
